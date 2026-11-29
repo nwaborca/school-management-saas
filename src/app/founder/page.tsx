@@ -171,26 +171,26 @@ export default function FounderConsolePage() {
   // 1. Password Lock Screen
   if (!isAuthenticated) {
     return (
-      <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center p-4 bg-slate-950 text-white">
-        <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-2xl p-8 shadow-2xl space-y-6">
+      <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center p-4 bg-[#F8FAFC] text-[#011B33]">
+        <div className="max-w-md w-full bg-white border border-slate-200 rounded-2xl p-8 shadow-sm space-y-6">
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-xl bg-blue-600/20 border border-blue-500/30 flex items-center justify-center text-blue-400">
+            <div className="w-12 h-12 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center text-[#2563EB]">
               <ShieldCheck className="w-6 h-6" />
             </div>
             <div>
-              <span className="text-[10px] font-mono uppercase tracking-widest text-blue-400">
+              <span className="text-[10px] font-mono uppercase tracking-widest text-[#2563EB] font-bold">
                 Aegis Master Operations
               </span>
-              <h1 className="text-xl font-extrabold text-white">Founder Console</h1>
+              <h1 className="text-xl font-extrabold text-[#011B33]">Founder Console</h1>
             </div>
           </div>
 
-          <p className="text-xs text-slate-400 leading-relaxed">
+          <p className="text-xs text-slate-600 leading-relaxed">
             Restricted access for Forvica Global Venture leadership. Authorize school pilot activations, term renewals, and multi-tenant access state.
           </p>
 
           {authError && (
-            <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs flex items-center gap-2">
+            <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0" />
               <span>{authError}</span>
             </div>
@@ -198,7 +198,7 @@ export default function FounderConsolePage() {
 
           <form onSubmit={handleLoginSubmit} className="space-y-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+              <label className="block text-xs font-semibold text-[#011B33] mb-1.5">
                 Founder Master Access Password
               </label>
               <div className="relative">
@@ -209,16 +209,16 @@ export default function FounderConsolePage() {
                   placeholder="Enter Founder Master Password"
                   value={founderPassword}
                   onChange={(e) => setFounderPassword(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3.5 py-2.5 text-xs text-white focus:outline-none focus:ring-2 focus:ring-blue-500 placeholder:text-slate-600 font-mono"
+                  className="w-full bg-[#F8FAFC] border border-slate-300 rounded-lg px-3.5 py-2.5 text-xs text-[#011B33] focus:outline-none focus:ring-2 focus:ring-[#2563EB] placeholder:text-slate-400 font-mono"
                 />
-                <Lock className="w-4 h-4 text-slate-500 absolute right-3.5 top-2.5" />
+                <Lock className="w-4 h-4 text-slate-400 absolute right-3.5 top-2.5" />
               </div>
             </div>
 
             <button
               type="submit"
               disabled={authLoading}
-              className="w-full py-3 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-50 shadow-md"
+              className="w-full py-3 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold text-xs flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-50 shadow-xs"
             >
               <span>{authLoading ? 'Verifying Key...' : 'Unlock Founder Console'}</span>
               <ArrowRight className="w-4 h-4" />
@@ -226,7 +226,7 @@ export default function FounderConsolePage() {
           </form>
 
           <div className="pt-2 text-center">
-            <Link href="/login" className="text-xs text-slate-500 hover:text-slate-300">
+            <Link href="/login" className="text-xs text-slate-500 hover:text-[#011B33]">
               ← Return to School Portal Login
             </Link>
           </div>
@@ -237,23 +237,23 @@ export default function FounderConsolePage() {
 
   // 2. Active Founder Console Dashboard
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 p-4 sm:p-8">
+    <div className="min-h-screen bg-[#F8FAFC] text-[#011B33] p-4 sm:p-8">
       <div className="max-w-6xl mx-auto space-y-6">
         {/* Header Bar */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-6 border-b border-slate-800">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-6 border-b border-slate-200">
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-xl bg-blue-600/20 border border-blue-500/30 flex items-center justify-center text-blue-400">
+            <div className="w-12 h-12 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center text-[#2563EB]">
               <ShieldCheck className="w-6 h-6" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-xl sm:text-2xl font-black text-white">Founder Console</h1>
-                <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-blue-500/20 text-blue-300 border border-blue-500/30">
+                <h1 className="text-xl sm:text-2xl font-black text-[#011B33]">Founder Console</h1>
+                <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-blue-50 text-[#2563EB] border border-blue-200">
                   LIVE GOVERNANCE
                 </span>
               </div>
-              <p className="text-xs text-slate-400">
-                Forvica Global Venture • 1-Term Free Pilot Activations & WhatsApp Invoice Renewals
+              <p className="text-xs text-slate-600">
+                Forvica Global Venture • 1-Term Free Pilot Activations &amp; WhatsApp Invoice Renewals
               </p>
             </div>
           </div>
@@ -262,7 +262,7 @@ export default function FounderConsolePage() {
             <button
               onClick={refreshSchools}
               disabled={loadingSchools}
-              className="px-3.5 py-2 rounded-lg bg-slate-900 border border-slate-700 hover:bg-slate-800 text-slate-200 text-xs font-semibold flex items-center gap-2 transition cursor-pointer"
+              className="px-3.5 py-2 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-[#011B33] text-xs font-semibold flex items-center gap-2 transition cursor-pointer shadow-2xs"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loadingSchools ? 'animate-spin' : ''}`} />
               <span>Refresh</span>
@@ -270,7 +270,7 @@ export default function FounderConsolePage() {
 
             <button
               onClick={handleLogout}
-              className="px-3.5 py-2 rounded-lg bg-rose-950/60 border border-rose-800/60 hover:bg-rose-900/60 text-rose-300 text-xs font-semibold flex items-center gap-2 transition cursor-pointer"
+              className="px-3.5 py-2 rounded-lg bg-rose-50 border border-rose-200 hover:bg-rose-100 text-rose-700 text-xs font-semibold flex items-center gap-2 transition cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>Lock Console</span>
@@ -280,43 +280,43 @@ export default function FounderConsolePage() {
 
         {/* Global Alert Banners */}
         {actionSuccess && (
-          <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
+          <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
             <span>{actionSuccess}</span>
           </div>
         )}
 
         {actionError && (
-          <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 shrink-0 text-rose-400" />
+          <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600" />
             <span>{actionError}</span>
           </div>
         )}
 
         {/* Top Summary Metrics */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
-            <div className="text-[11px] text-slate-400 uppercase tracking-wider font-bold">Total Schools</div>
-            <div className="text-2xl font-black text-white mt-1">{schools.length}</div>
+          <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
+            <div className="text-[11px] text-slate-500 uppercase tracking-wider font-bold">Total Schools</div>
+            <div className="text-2xl font-black text-[#011B33] mt-1">{schools.length}</div>
           </div>
 
-          <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
-            <div className="text-[11px] text-amber-400 uppercase tracking-wider font-bold">Pending Approval</div>
-            <div className="text-2xl font-black text-amber-300 mt-1">
+          <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
+            <div className="text-[11px] text-amber-600 uppercase tracking-wider font-bold">Pending Approval</div>
+            <div className="text-2xl font-black text-amber-700 mt-1">
               {schools.filter((s) => s.access_status === 'PENDING_APPROVAL').length}
             </div>
           </div>
 
-          <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
-            <div className="text-[11px] text-emerald-400 uppercase tracking-wider font-bold">Active Terms</div>
-            <div className="text-2xl font-black text-emerald-300 mt-1">
+          <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
+            <div className="text-[11px] text-emerald-600 uppercase tracking-wider font-bold">Active Terms</div>
+            <div className="text-2xl font-black text-emerald-700 mt-1">
               {schools.filter((s) => s.access_status === 'ACTIVE').length}
             </div>
           </div>
 
-          <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
-            <div className="text-[11px] text-rose-400 uppercase tracking-wider font-bold">Concluded / Expired</div>
-            <div className="text-2xl font-black text-rose-300 mt-1">
+          <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
+            <div className="text-[11px] text-rose-600 uppercase tracking-wider font-bold">Concluded / Expired</div>
+            <div className="text-2xl font-black text-rose-700 mt-1">
               {schools.filter((s) => s.access_status === 'TERM_EXPIRED' || s.is_expired).length}
             </div>
           </div>
@@ -324,10 +324,10 @@ export default function FounderConsolePage() {
 
         {/* Empty-State Helper Banner when No Pending Approvals */}
         {schools.filter((s) => s.access_status === 'PENDING_APPROVAL').length === 0 && (
-          <div className="p-4 rounded-xl bg-blue-950/40 border border-blue-800/60 text-blue-300 text-xs flex items-center gap-3">
-            <Sparkles className="w-5 h-5 shrink-0 text-blue-400" />
+          <div className="p-4 rounded-xl bg-blue-50 border border-blue-200 text-[#011B33] text-xs flex items-center gap-3">
+            <Sparkles className="w-5 h-5 shrink-0 text-[#2563EB]" />
             <div className="leading-relaxed">
-              <strong className="text-blue-200">No Pending Activations:</strong> Newly registered schools automatically appear here as <strong>PENDING APPROVAL</strong> until you activate their 1-Term Free Pilot.
+              <strong className="text-[#011B33]">No Pending Activations:</strong> Newly registered schools automatically appear here as <strong>PENDING APPROVAL</strong> until you activate their 1-Term Free Pilot.
             </div>
           </div>
         )}
@@ -576,13 +576,13 @@ function SchoolModulesPanel({
   };
 
   return (
-    <div className="mt-4 pt-4 border-t border-slate-800 space-y-3" data-testid={`modules-panel-${school.invite_code}`}>
+    <div className="mt-4 pt-4 border-t border-slate-200 space-y-3" data-testid={`modules-panel-${school.invite_code}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
+        <div className="text-xs font-bold uppercase tracking-wider text-slate-600">
           Modules &amp; Subscription ({planTier})
         </div>
         {feedback && (
-          <span className="text-xs font-semibold text-emerald-400">{feedback}</span>
+          <span className="text-xs font-semibold text-emerald-600">{feedback}</span>
         )}
       </div>
 
@@ -599,8 +599,8 @@ function SchoolModulesPanel({
               onClick={() => applyPreset(tierKey)}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer disabled:opacity-50 ${
                 isActive
-                  ? 'bg-emerald-600/20 border-emerald-500 text-emerald-300'
-                  : 'bg-slate-800/70 border-slate-700 text-slate-300 hover:bg-slate-800'
+                  ? 'bg-blue-50 border-[#2563EB] text-[#2563EB]'
+                  : 'bg-[#F8FAFC] border-slate-200 text-slate-700 hover:bg-slate-100'
               }`}
             >
               {preset.name} (₦{preset.priceNgn.toLocaleString()}/term)
@@ -616,10 +616,10 @@ function SchoolModulesPanel({
           return (
             <label
               key={mod.key}
-              className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-950/60 border border-slate-800 cursor-pointer hover:border-slate-700"
+              className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#F8FAFC] border border-slate-200 cursor-pointer hover:border-slate-300"
             >
               <div className="min-w-0">
-                <div className="text-xs font-bold text-slate-200 truncate">{mod.label}</div>
+                <div className="text-xs font-bold text-[#011B33] truncate">{mod.label}</div>
               </div>
               <input
                 type="checkbox"
@@ -627,7 +627,7 @@ function SchoolModulesPanel({
                 disabled={saving}
                 onChange={() => toggleModule(mod.key)}
                 data-testid={`toggle-${school.invite_code}-${mod.key}`}
-                className="w-4 h-4 accent-emerald-500 cursor-pointer shrink-0"
+                className="w-4 h-4 accent-emerald-600 cursor-pointer shrink-0"
               />
             </label>
           );
@@ -637,20 +637,20 @@ function SchoolModulesPanel({
       {/* Billing Metadata */}
       <div className="flex flex-wrap items-center gap-3 pt-1">
         <div className="flex items-center gap-1.5">
-          <span className="text-xs text-slate-400">Termly Price (₦):</span>
+          <span className="text-xs text-slate-600 font-medium">Termly Price (₦):</span>
           <input
             type="number"
             value={termlyFee}
             onChange={(e) => setTermlyFee(e.target.value)}
-            className="w-28 px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white"
+            className="w-28 px-2.5 py-1 rounded-lg bg-[#F8FAFC] border border-slate-300 text-xs text-[#011B33]"
           />
         </div>
         <div className="flex items-center gap-1.5">
-          <span className="text-xs text-slate-400">Status:</span>
+          <span className="text-xs text-slate-600 font-medium">Status:</span>
           <select
             value={subStatus}
             onChange={(e) => setSubStatus(e.target.value as SubscriptionStatus)}
-            className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white"
+            className="px-2.5 py-1 rounded-lg bg-[#F8FAFC] border border-slate-300 text-xs text-[#011B33]"
           >
             <option value="ACTIVE">ACTIVE</option>
             <option value="TRIAL">TRIAL</option>
@@ -661,7 +661,7 @@ function SchoolModulesPanel({
           type="button"
           disabled={saving}
           onClick={() => persistUpdate(modules, planTier, Number(termlyFee) || 0, subStatus)}
-          className="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 border border-slate-700 cursor-pointer disabled:opacity-50"
+          className="px-3 py-1 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-xs font-bold text-white cursor-pointer disabled:opacity-50"
         >
           Save Billing
         </button>

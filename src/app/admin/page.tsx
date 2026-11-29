@@ -13,6 +13,7 @@ import EnrollStudentForm from '@/components/EnrollStudentForm';
 import StaffAttendanceQROverlay from '@/components/StaffAttendanceQROverlay';
 import { ModuleLockedBanner } from '@/components/ModuleLockedBanner';
 import { isModuleEnabled } from '@/lib/modules';
+import { isAutoClosedAt4PM } from '@/lib/autoClockout';
 import {
   Shield,
   TrendingUp,
@@ -101,6 +102,8 @@ export default function AdminHubPage() {
     newPin: string;
   } | null>(null);
   const [copiedResetPin, setCopiedResetPin] = useState(false);
+  const [pickupPeriod, setPickupPeriod] = useState<'today' | 'week' | 'month' | 'all'>('all');
+  const [pickupClassFilter, setPickupClassFilter] = useState<string>('all');
 
   // Route Guard: Require admin / bursar authentication
   useEffect(() => {
@@ -2198,7 +2201,16 @@ export default function AdminHubPage() {
                             </td>
                             <td className="px-4 py-3 font-mono tabular-nums text-slate-600">
                               {rec.clock_out_time ? (
-                                new Date(rec.clock_out_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                                <span className="inline-flex items-center gap-1.5">
+                                  <span>
+                                    {new Date(rec.clock_out_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                  </span>
+                                  {isAutoClosedAt4PM(rec.clock_out_time) && (
+                                    <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-sans font-semibold">
+                                      Auto 4:00 PM
+                                    </span>
+                                  )}
+                                </span>
                               ) : (
                                 <span className="text-[10px] text-slate-400 italic">Active</span>
                               )}
@@ -2344,22 +2356,116 @@ export default function AdminHubPage() {
 
             {/* Completed Pick-Up Table */}
             <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs space-y-4">
-              <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                <h3 className="text-sm font-bold text-slate-900">Handover Activity Records</h3>
-                <span className="text-xs text-slate-400 font-mono">
-                  {pickupPasses.length} total generated vouchers
-                </span>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">Handover Activity Records</h3>
+                  <span className="text-xs text-slate-400 font-mono">
+                    {pickupPasses.length} total generated vouchers
+                  </span>
+                </div>
+
+                {/* Filter Toolbar & CSV Export */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200">
+                    {(
+                      [
+                        { key: 'today', label: 'Today' },
+                        { key: 'week', label: 'This Week' },
+                        { key: 'month', label: 'This Month' },
+                        { key: 'all', label: 'All Logs' },
+                      ] as const
+                    ).map((tab) => (
+                      <button
+                        key={tab.key}
+                        type="button"
+                        onClick={() => setPickupPeriod(tab.key)}
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition cursor-pointer ${
+                          pickupPeriod === tab.key
+                            ? 'bg-white text-slate-900 shadow-2xs'
+                            : 'text-slate-500 hover:text-slate-800'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <select
+                    value={pickupClassFilter}
+                    onChange={(e) => setPickupClassFilter(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 font-medium"
+                  >
+                    <option value="all">All Classes</option>
+                    {Array.from(new Set(students.map((s) => s.class_grade).filter(Boolean))).map((cls) => (
+                      <option key={cls} value={cls}>
+                        {cls}
+                      </option>
+                    ))}
+                  </select>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const rows = pickupPasses.map((p) => {
+                        const std = students.find((s) => s.id === p.student_id);
+                        return [
+                          std?.full_name || 'Student',
+                          std?.class_grade || '',
+                          p.delegate_name || std?.parent_name || 'Registered Parent',
+                          p.pass_type,
+                          p.otp_code,
+                          p.status,
+                          p.gate_released_at || p.picked_up_at || p.created_at,
+                        ].map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',');
+                      });
+                      const csv = ['Student,Class,Collector,PassType,OTP,Status,Timestamp', ...rows].join('\n');
+                      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = `safe-pickup-audit-${new Date().toISOString().split('T')[0]}.csv`;
+                      a.click();
+                      URL.revokeObjectURL(url);
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Export CSV</span>
+                  </button>
+                </div>
               </div>
 
               {(() => {
-                const completedOrActive = pickupPasses.slice(0, 50);
+                const now = new Date();
+                const todayStr = now.toLocaleDateString();
+                const filteredPasses = pickupPasses.filter((p) => {
+                  const std = students.find((s) => s.id === p.student_id);
+                  if (pickupClassFilter !== 'all' && std?.class_grade !== pickupClassFilter) {
+                    return false;
+                  }
+                  if (pickupPeriod === 'all') return true;
+                  const ts = p.gate_released_at || p.picked_up_at || p.created_at;
+                  if (!ts) return false;
+                  const d = new Date(ts);
+                  if (pickupPeriod === 'today') {
+                    return d.toLocaleDateString() === todayStr;
+                  }
+                  if (pickupPeriod === 'week') {
+                    return now.getTime() - d.getTime() <= 7 * 24 * 60 * 60 * 1000;
+                  }
+                  if (pickupPeriod === 'month') {
+                    return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+                  }
+                  return true;
+                });
+                const completedOrActive = filteredPasses.slice(0, 50);
 
                 if (completedOrActive.length === 0) {
                   return (
                     <div className="p-8 text-center bg-slate-50 border border-slate-200 rounded-xl">
                       <Shield className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-                      <p className="text-xs font-semibold text-slate-600">No safe pick-up passes issued yet.</p>
-                      <p className="text-[11px] text-slate-400 mt-0.5">Parents can generate pick-up passes from the Student & Parent Portal.</p>
+                      <p className="text-xs font-semibold text-slate-600">No student pick-up handover records found for this period.</p>
+                      <p className="text-[11px] text-slate-400 mt-0.5">Parents can generate pick-up passes from the Student &amp; Parent Portal.</p>
                     </div>
                   );
                 }

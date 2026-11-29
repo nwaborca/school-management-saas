@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabaseAdmin';
 import { verifySessionToken } from '@/lib/security';
 import { calculateHaversineDistance } from '@/lib/geofence';
+import { autoCloseOpenAttendance } from '@/lib/autoClockout';
 
 const ALLOWED_TABLES = [
   'students',
@@ -121,6 +122,8 @@ export async function GET(req: NextRequest) {
       return clean;
     });
 
+    const resolvedAttendance = await autoCloseOpenAttendance(supabase, attendanceRes.data || []);
+
     return NextResponse.json({
       success: true,
       schoolId: resolvedSchoolId,
@@ -132,7 +135,7 @@ export async function GET(req: NextRequest) {
         termResults: resultsRes.data || [],
         feeStructures: feesRes.data || [],
         receipts: receiptsRes.data || [],
-        staffAttendance: attendanceRes.data || [],
+        staffAttendance: resolvedAttendance,
         pickupPasses: passesRes.data || [],
         announcements: announcementsRes.data || [],
         classDismissalAudits: dismissalsRes.data || [],

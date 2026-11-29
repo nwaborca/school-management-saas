@@ -545,6 +545,6 @@ test.describe('Aegis Platform E2E & Stress Test Suite', () => {
     await page.locator('input[placeholder="Enter account password"]').fill(secPass);
     await page.getByRole('button', { name: 'Sign In as Staff / Admin' }).click();
     await page.waitForURL(/\/gate/, { timeout: 15000 });
-    await expect(page.locator('text=Officer Musa Guard')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('text=Officer Musa Guard').first()).toBeVisible({ timeout: 10000 });
   });
 });

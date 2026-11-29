@@ -796,7 +796,12 @@ export default function AdminHubPage() {
                   <span className="truncate">Safe Pick-Up Audit</span>
                 </div>
                 <span className="text-[11px] tabular-nums font-semibold text-slate-400">
-                  {todayIsoDate ? pickupPasses.filter((p) => p.status === 'USED' && p.picked_up_at?.startsWith(todayIsoDate)).length : 0} Today
+                  {pickupPasses.filter((p) => {
+                    const isCompleted = p.status === 'USED' || p.status === 'RELEASED_AT_GATE' || Boolean(p.gate_released_at);
+                    if (!isCompleted) return false;
+                    const ts = p.gate_released_at || p.picked_up_at || p.created_at;
+                    return ts ? new Date(ts).toLocaleDateString() === new Date().toLocaleDateString() : false;
+                  }).length} Today
                 </span>
               </button>
 
@@ -2249,7 +2254,7 @@ export default function AdminHubPage() {
 
               <div className="flex items-center gap-2">
                 <span className="px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold font-mono">
-                  {pickupPasses.filter((p) => p.status === 'USED').length} Total Handovers
+                  {pickupPasses.filter((p) => p.status === 'USED' || p.status === 'RELEASED_AT_GATE' || Boolean(p.gate_released_at)).length} Total Handovers
                 </span>
               </div>
             </div>

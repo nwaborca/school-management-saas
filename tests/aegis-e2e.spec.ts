@@ -546,5 +546,33 @@ test.describe('Aegis Platform E2E & Stress Test Suite', () => {
     await page.getByRole('button', { name: 'Sign In as Staff / Admin' }).click();
     await page.waitForURL(/\/gate/, { timeout: 15000 });
     await expect(page.locator('text=Officer Musa Guard').first()).toBeVisible({ timeout: 10000 });
+
+    // 8e. Admin resets the Gate Security officer's password and verifies login with new password
+    await page.goto('/login');
+    await page.getByRole('button', { name: 'Staff / Admin', exact: true }).click();
+    await page.locator('input[placeholder="e.g. AEGIS-XXXX"]').fill(TEST_INVITE_CODE);
+    await page.locator('input[placeholder*="admin@school.ng"]').fill('test_admin_999');
+    await page.locator('input[placeholder="Enter account password"]').fill(TEST_PASSWORD);
+    await page.getByRole('button', { name: 'Sign In as Staff / Admin' }).click();
+    await page.waitForURL(/(\/admin|\/admin-hub)/, { timeout: 15000 });
+
+    await page.locator('button:has-text("Teacher Registry")').first().click();
+    const guardRow = page.locator('tr').filter({ hasText: secCode }).first();
+    await guardRow.locator('button[title="Reset & generate fresh credentials"]').click();
+
+    await expect(page.locator('text=/Gate\\d+#/').first()).toBeVisible({ timeout: 10000 });
+    const resetBodyText = await page.locator('body').innerText();
+    const resetPassMatch = resetBodyText.match(/Gate\d+#/);
+    expect(resetPassMatch).not.toBeNull();
+    const newSecPass = resetPassMatch![0];
+
+    await page.goto('/login');
+    await page.getByRole('button', { name: 'Staff / Admin', exact: true }).click();
+    await page.locator('input[placeholder="e.g. AEGIS-XXXX"]').fill(TEST_INVITE_CODE);
+    await page.locator('input[placeholder*="admin@school.ng"]').fill(secCode);
+    await page.locator('input[placeholder="Enter account password"]').fill(newSecPass);
+    await page.getByRole('button', { name: 'Sign In as Staff / Admin' }).click();
+    await page.waitForURL(/\/gate/, { timeout: 15000 });
+    await expect(page.locator('text=Officer Musa Guard').first()).toBeVisible({ timeout: 10000 });
   });
 });

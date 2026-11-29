@@ -60,14 +60,19 @@ export default function TeacherRegistry() {
   const [registerStatus, setRegisterStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [freshPasswords, setFreshPasswords] = useState<{ [teacherId: string]: string }>({});
 
-  const handleQuickResetPassword = (t: TeacherProfile) => {
-    const res = updateTeacher(t.id, {
+  const handleQuickResetPassword = async (t: TeacherProfile) => {
+    const res = await updateTeacher(t.id, {
       fullName: t.full_name,
       phone: t.phone,
       email: t.email,
       role: t.role,
       resetCredentials: true,
     });
+
+    if (!res.success) {
+      setRegisterStatus({ type: 'error', message: res.message || 'Failed to reset password.' });
+      return;
+    }
 
     const newPass = res.newPassword;
     if (newPass) {
@@ -206,12 +211,12 @@ export default function TeacherRegistry() {
     setResetCredentials(false);
   };
 
-  const handleEditSubmit = (e: React.FormEvent) => {
+  const handleEditSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingTeacher) return;
 
     const isSecurity = editStaffRole === 'gate_security';
-    const res = updateTeacher(editingTeacher.id, {
+    const res = await updateTeacher(editingTeacher.id, {
       fullName: editFullName.trim(),
       phone: editPhone.trim(),
       email: editEmail.trim(),
@@ -223,6 +228,11 @@ export default function TeacherRegistry() {
       isPartTime: isSecurity ? true : editIsPartTime,
       resetCredentials,
     });
+
+    if (!res.success) {
+      setRegisterStatus({ type: 'error', message: res.message || 'Failed to update staff credentials.' });
+      return;
+    }
 
     const teacherName = editFullName;
     const teacherIdCode = editingTeacher.teacher_id_code;

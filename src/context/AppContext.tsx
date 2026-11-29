@@ -189,8 +189,9 @@ interface AppContextType {
       isPartTime?: boolean;
       resetCredentials?: boolean;
     }
-  ) => { success: boolean; newPassword?: string };
+  ) => Promise<{ success: boolean; newPassword?: string; message?: string }>;
   deleteTeacher: (teacherId: string) => void;
+  resetStudentPin: (studentId: string) => Promise<{ success: boolean; newPin?: string; message?: string }>;
   // Theme Management
   theme: 'dark' | 'light';
   toggleTheme: () => void;
@@ -2912,7 +2913,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return { teacher: newTeacher, initialPassword: generatedPassword };
   };
 
-  const updateTeacher = (
+  const updateTeacher = async (
     teacherId: string,
     updates: {
       fullName?: string;
@@ -2988,22 +2989,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       dbUpdates.form_class_id = updates.assignedClassId || updates.formClassId || null;
     }
 
-    const syncStaffUpdate = async () => {
-      if (newPassword) {
-        const hashed = await hashPassword(newPassword);
-        dbUpdates.password_hash = hashed;
-        dbUpdates.session_token = newToken;
-      }
-      const res = await mutateTenantData({
-        action: 'update',
-        table: 'staff',
-        payload: dbUpdates,
-        filter: { id: teacherId },
-      });
-      if (!res.success) console.warn('Tenant data gateway staff update notice:', res.message);
-    };
-
-    syncStaffUpdate().catch((e: unknown) => console.error('Staff update exception:', e));
+    if (newPassword) {
+      const hashed = await hashPassword(newPassword);
+      dbUpdates.password_hash = hashed;
+      dbUpdates.session_token = newToken;
+    }
+    const res = await mutateTenantData({
+      action: 'update',
+      table: 'staff',
+      payload: dbUpdates,
+      filter: { id: teacherId },
+    });
+    if (!res.success) {
+      return { success: false, message: res.message || 'Failed to update staff credentials.' };
+    }
 
     return { success: true, newPassword };
   };
@@ -3018,6 +3017,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (currentUser?.teacher_id === teacherId) {
       logout();
     }
+  };
+
+  const resetStudentPin = async (
+    studentId: string
+  ): Promise<{ success: boolean; newPin?: string; message?: string }> => {
+    const newPin = String(Math.floor(1000 + Math.random() * 9000));
+    const res = await mutateTenantData({
+      action: 'update',
+      table: 'students',
+      payload: { access_pin: newPin },
+      filter: { id: studentId },
+    });
+    if (!res.success) {
+      return { success: false, message: res.message || 'Failed to reset student PIN.' };
+    }
+    setStudents((prev) =>
+      prev.map((s) => (s.id === studentId ? { ...s, access_pin: newPin } : s))
+    );
+    return { success: true, newPin };
   };
 
   // Phase 3: School Geofence Update (Admin)
@@ -3931,6 +3949,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       registerTeacher,
       updateTeacher,
       deleteTeacher,
+      resetStudentPin,
       theme,
       toggleTheme,
       resultsPublished,

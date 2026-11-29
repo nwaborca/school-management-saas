@@ -91,7 +91,16 @@ export default function AdminHubPage() {
     currentUser,
     isAuthReady,
     logout,
+    deleteTeacher,
+    resetStudentPin,
   } = useApp();
+
+  const [resetPinModal, setResetPinModal] = useState<{
+    studentName: string;
+    regNumber: string;
+    newPin: string;
+  } | null>(null);
+  const [copiedResetPin, setCopiedResetPin] = useState(false);
 
   // Route Guard: Require admin / bursar authentication
   useEffect(() => {
@@ -886,9 +895,27 @@ export default function AdminHubPage() {
                               )}
                             </button>
                           </div>
-                          <div className="text-[11px] text-slate-500 flex items-center gap-1">
+                          <div className="text-[11px] text-slate-500 flex items-center gap-1.5">
                             <KeyRound className="w-3 h-3 text-blue-600" />
-                            <span>PIN: {std.access_pin}</span>
+                            <span>PIN: {std.access_pin || '••••'}</span>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const res = await resetStudentPin(std.id);
+                                if (res.success && res.newPin) {
+                                  setResetPinModal({
+                                    studentName: std.full_name,
+                                    regNumber: std.reg_number,
+                                    newPin: res.newPin,
+                                  });
+                                } else {
+                                  alert(res.message || 'Failed to reset student PIN.');
+                                }
+                              }}
+                              className="text-[10px] font-semibold text-blue-600 hover:underline cursor-pointer"
+                            >
+                              Reset PIN
+                            </button>
                           </div>
                         </td>
 
@@ -3505,6 +3532,46 @@ export default function AdminHubPage() {
       )}
 
       </div>
+      {/* Reset Student PIN Modal */}
+      {resetPinModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-extrabold text-[#011B33]">Reset PIN / Password</h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setResetPinModal(null);
+                  setCopiedResetPin(false);
+                }}
+                className="text-slate-400 hover:text-slate-700 text-sm font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              For security, previous student PINs are protected and can only be replaced with a new one. Share this new PIN with <strong>{resetPinModal.studentName}</strong> ({resetPinModal.regNumber}):
+            </p>
+            <div className="p-4 rounded-xl bg-[#F8FAFC] border border-slate-200 flex items-center justify-between">
+              <span className="font-mono text-2xl font-black tracking-widest text-[#011B33]">
+                {resetPinModal.newPin}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard.writeText(resetPinModal.newPin);
+                  setCopiedResetPin(true);
+                  setTimeout(() => setCopiedResetPin(false), 2000);
+                }}
+                className="px-3 py-1.5 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                <span>{copiedResetPin ? 'Copied!' : 'Copy PIN'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

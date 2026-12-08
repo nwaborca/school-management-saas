@@ -270,7 +270,7 @@ export async function POST(req: NextRequest) {
 
       const { data: exam } = await supabase
         .from('cbt_exams')
-        .select('total_marks')
+        .select('total_marks, assessment_slot, subject, term, subjects_config')
         .eq('id', examId)
         .maybeSingle();
 
@@ -312,6 +312,39 @@ export async function POST(req: NextRequest) {
         .single();
 
       if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+      // Optional Auto-Sync to Report Card (grades table) on submit
+      const autoSync = Array.isArray(exam?.subjects_config) && exam.subjects_config[0]?.auto_sync_gradebook === true;
+      const slot = exam?.assessment_slot;
+      if (autoSync && slot && ['ca1', 'ca2', 'exam'].includes(slot) && data?.student_id) {
+        const slotMax = slot === 'exam' ? 60 : 20;
+        const ratio = targetTotal > 0 ? scaledScore / targetTotal : 0;
+        const slotScore = Math.round(ratio * slotMax);
+
+        const { data: existingGrade } = await supabase
+          .from('grades')
+          .select('*')
+          .eq('school_id', schoolId)
+          .eq('student_id', data.student_id)
+          .eq('subject', exam.subject)
+          .eq('term', exam.term)
+          .maybeSingle();
+
+        if (existingGrade) {
+          await supabase.from('grades').update({ [slot]: slotScore }).eq('id', existingGrade.id);
+        } else {
+          await supabase.from('grades').insert({
+            school_id: schoolId,
+            student_id: data.student_id,
+            subject: exam.subject,
+            term: exam.term,
+            ca1: slot === 'ca1' ? slotScore : 0,
+            ca2: slot === 'ca2' ? slotScore : 0,
+            exam: slot === 'exam' ? slotScore : 0,
+          });
+        }
+      }
+
       return NextResponse.json({ attempt: data });
     }
 

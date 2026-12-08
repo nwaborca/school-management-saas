@@ -25,7 +25,22 @@ export function StudentCbtHall({ studentId, classLevel }: StudentCbtHallProps) {
 
   const [exams, setExams] = useState<any[]>([]);
   const [attemptsByExam, setAttemptsByExam] = useState<Record<string, any>>({});
+  const [allAttempts, setAllAttempts] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+
+  // Instant Class Practice State
+  const inferredStandard = useMemo(() => {
+    const norm = (classLevel || '').toUpperCase();
+    if (norm.includes('PRIMARY') || norm.includes('BASIC')) return 'COMMON_ENTRANCE';
+    if (norm.includes('JSS')) return 'BECE';
+    return 'JAMB';
+  }, [classLevel]);
+  const [practiceStandard, setPracticeStandard] = useState<string>(inferredStandard);
+  const [practiceSubject, setPracticeSubject] = useState<string>(
+    inferredStandard === 'COMMON_ENTRANCE' ? 'Mathematics' : inferredStandard === 'BECE' ? 'Basic Science' : 'Use of English'
+  );
+  const [startingPractice, setStartingPractice] = useState(false);
+  const [practiceError, setPracticeError] = useState<string | null>(null);
 
   // Active exam state
   const [activeExam, setActiveExam] = useState<any | null>(null);
@@ -61,6 +76,7 @@ export function StudentCbtHall({ studentId, classLevel }: StudentCbtHallProps) {
         attMap[a.exam_id] = a;
       });
       setAttemptsByExam(attMap);
+      setAllAttempts(attData.attempts || []);
     } finally {
       setLoading(false);
     }
@@ -71,6 +87,42 @@ export function StudentCbtHall({ studentId, classLevel }: StudentCbtHallProps) {
   }, [loadLobby]);
 
   const storageKey = activeExam ? `aegis_cbt_${activeExam.id}_${studentId}` : '';
+
+  const handleStartPractice = async () => {
+    if (!schoolId || !studentId || !practiceSubject) return;
+    setStartingPractice(true);
+    setPracticeError(null);
+    try {
+      const res = await fetch('/api/cbt/practice', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          school_id: schoolId,
+          student_id: studentId,
+          class_level: classLevel,
+          exam_standard: practiceStandard,
+          subject: practiceSubject,
+          question_count: 15,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setPracticeError(data.error || 'Could not start practice drill.');
+        return;
+      }
+      setActiveExam(data.exam);
+      setQuestions(data.questions || []);
+      setActiveAttempt(data.attempt);
+      setAnswers({});
+      setTabSwitches(0);
+      setSecondsLeft((data.exam?.duration_minutes || 15) * 60);
+      setCurrentIdx(0);
+      setActiveSubject('ALL');
+      setReviewMode(false);
+    } finally {
+      setStartingPractice(false);
+    }
+  };
 
   const handleStartOrResume = async (exam: any) => {
     if (!schoolId || !studentId) return;
@@ -430,8 +482,80 @@ export function StudentCbtHall({ studentId, classLevel }: StudentCbtHallProps) {
   }
 
   // Exam Lobby
+  const standardOptions = inferredStandard === 'COMMON_ENTRANCE'
+    ? ['COMMON_ENTRANCE']
+    : inferredStandard === 'BECE'
+    ? ['BECE']
+    : ['JAMB', 'WAEC', 'NECO', 'IGCSE'];
+
+  const completedHistory = allAttempts.filter((a) => a.status === 'submitted' || a.status === 'timed_out');
+
   return (
-    <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-4">
+    <div className="space-y-4">
+      {/* OPay-Clean Instant Class Practice Card */}
+      <div className="bg-linear-to-br from-blue-600 to-indigo-700 rounded-2xl p-4 sm:p-5 text-white shadow-sm space-y-3">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <span className="inline-block px-2 py-0.5 rounded-full bg-white/15 text-[10px] font-bold tracking-wide uppercase">
+              {classLevel || 'Student'} • {practiceStandard.replace('_', ' ')} Mode
+            </span>
+            <h2 className="text-base font-bold mt-1">Instant Class Practice</h2>
+            <p className="text-xs text-blue-100">Launch a 15-question timed past-question drill anytime.</p>
+          </div>
+        </div>
+
+        {standardOptions.length > 1 && (
+          <div className="flex flex-wrap gap-1.5">
+            {standardOptions.map((std) => (
+              <button
+                key={std}
+                type="button"
+                onClick={() => setPracticeStandard(std)}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
+                  practiceStandard === std ? 'bg-white text-blue-700' : 'bg-white/15 text-white hover:bg-white/25'
+                }`}
+              >
+                {std}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="flex flex-col sm:flex-row gap-2">
+          <select
+            value={practiceSubject}
+            onChange={(e) => setPracticeSubject(e.target.value)}
+            className="flex-1 px-3 py-2 rounded-xl bg-white text-slate-900 text-xs font-semibold focus:outline-none"
+          >
+            {[
+              'Use of English',
+              'Mathematics',
+              'Physics',
+              'Chemistry',
+              'Biology',
+              'Economics',
+              'Government',
+              'Basic Science',
+              'Quantitative Reasoning',
+              'Verbal Reasoning',
+            ].map((s) => (
+              <option key={s} value={s}>{s}</option>
+            ))}
+          </select>
+          <button
+            type="button"
+            disabled={startingPractice}
+            onClick={handleStartPractice}
+            className="px-4 py-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-extrabold cursor-pointer disabled:opacity-60 whitespace-nowrap"
+          >
+            {startingPractice ? 'Preparing Drill...' : 'Start 15-Q Practice Drill'}
+          </button>
+        </div>
+        {practiceError && <p className="text-xs text-amber-200 font-semibold">{practiceError}</p>}
+      </div>
+
+      {/* Official School CBT Exams */}
+      <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-4">
       <div className="flex items-center justify-between pb-3 border-b border-slate-100">
         <div>
           <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
@@ -490,6 +614,61 @@ export function StudentCbtHall({ studentId, classLevel }: StudentCbtHallProps) {
               </div>
             );
           })}
+        </div>
+      )}
+      </div>
+
+      {/* My CBT & Practice Score History */}
+      {completedHistory.length > 0 && (
+        <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3">
+          <h3 className="text-sm font-bold text-slate-900">My CBT & Practice Score History</h3>
+          <div className="divide-y divide-slate-100">
+            {completedHistory.map((att) => {
+              const ex = exams.find((e) => e.id === att.exam_id);
+              const isOfficial = ex && ex.assessment_slot && ex.assessment_slot !== 'none';
+              const pct = att.total_marks > 0 ? Math.round((att.score / att.total_marks) * 100) : 0;
+              return (
+                <div key={att.id} className="py-2.5 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          isOfficial ? 'bg-blue-50 text-blue-700' : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {isOfficial ? `Official ${ex.assessment_slot.toUpperCase()}` : 'Practice Drill'}
+                      </span>
+                      {isOfficial && (
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold">
+                          Synced to Report Card
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs font-bold text-slate-900 truncate mt-1">
+                      {ex?.title || 'CBT Practice Drill'}
+                    </p>
+                    <p className="text-[11px] text-slate-400">
+                      {att.submitted_at ? new Date(att.submitted_at).toLocaleDateString() : ''}
+                    </p>
+                  </div>
+                  <div className="shrink-0 text-right space-y-1">
+                    <p className="text-xs font-extrabold text-slate-900 tabular-nums">
+                      {att.score}/{att.total_marks} • {pct}%
+                    </p>
+                    {ex && (
+                      <button
+                        type="button"
+                        onClick={() => handleStartOrResume(ex)}
+                        className="text-[11px] font-bold text-blue-600 hover:underline cursor-pointer"
+                      >
+                        Review Answers
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
     </div>

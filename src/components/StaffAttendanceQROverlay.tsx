@@ -83,7 +83,7 @@ export default function StaffAttendanceQROverlay({
 
       ctx.fillStyle = '#64748B';
       ctx.font = '500 16px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-      ctx.fillText('Campus Staffroom & Gate Attendance Portal', width / 2, 178);
+      ctx.fillText('Unified Campus Check-In/Out QR Poster', width / 2, 178);
 
       // 4. QR Code Container Box
       const qrBoxSize = 420;
@@ -206,7 +206,7 @@ export default function StaffAttendanceQROverlay({
 <html>
 <head>
   <meta charset="utf-8">
-  <title>${schoolName} - Attendance QR Poster</title>
+  <title>${schoolName} - Unified Campus Check-In/Out QR Poster</title>
   <style>
     @page {
       size: A4 portrait;

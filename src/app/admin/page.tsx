@@ -95,6 +95,7 @@ export default function AdminHubPage() {
     logout,
     deleteTeacher,
     resetStudentPin,
+    studentAttendance,
   } = useApp();
 
   const [resetPinModal, setResetPinModal] = useState<{
@@ -800,6 +801,9 @@ export default function AdminHubPage() {
                     <Shield className="w-4 h-4 shrink-0 text-slate-500" />
                     <span className="truncate">Student Attendance</span>
                   </div>
+                  <span className="text-[11px] tabular-nums font-semibold text-slate-400">
+                    {todayIsoDate ? studentAttendance.filter((a) => a.attendance_date === todayIsoDate).length : studentAttendance.length} Today
+                  </span>
                 </button>
               )}
 

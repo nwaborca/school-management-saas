@@ -3,19 +3,26 @@
 import React, { useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { isAutoClosedAt4PM } from '@/lib/autoClockout';
-import { Download, MapPin } from 'lucide-react';
+import { Download, MapPin, Search } from 'lucide-react';
 
 export function AdminStudentAttendanceTab() {
   const { studentAttendance, students } = useApp();
   const [period, setPeriod] = useState<'today' | 'week' | 'month' | 'all'>('today');
   const [classFilter, setClassFilter] = useState<string>('all');
+  const [searchQuery, setSearchQuery] = useState<string>('');
 
   const now = new Date();
   const todayStr = now.toLocaleDateString();
+  const normalizedQuery = searchQuery.trim().toLowerCase();
 
   const filtered = studentAttendance.filter((rec) => {
     const std = students.find((s) => s.id === rec.student_id);
     if (classFilter !== 'all' && std?.class_grade !== classFilter) return false;
+    if (normalizedQuery) {
+      const nameMatch = (std?.full_name || '').toLowerCase().includes(normalizedQuery);
+      const regMatch = (std?.reg_number || '').toLowerCase().includes(normalizedQuery);
+      if (!nameMatch && !regMatch) return false;
+    }
     if (period === 'all') return true;
     const d = new Date(rec.clock_in_time);
     if (period === 'today') return d.toLocaleDateString() === todayStr;
@@ -59,6 +66,17 @@ export function AdminStudentAttendanceTab() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search student name or Reg No..."
+              className="pl-8 pr-3 py-1.5 w-52 sm:w-60 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition"
+            />
+          </div>
+
           <div className="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200">
             {(
               [
@@ -108,7 +126,11 @@ export function AdminStudentAttendanceTab() {
       {filtered.length === 0 ? (
         <div className="p-8 text-center bg-[#F8FAFC] border border-slate-200 rounded-xl">
           <MapPin className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-          <p className="text-xs font-semibold text-slate-600">No student attendance records found for this period.</p>
+          <p className="text-xs font-semibold text-slate-600">
+            {searchQuery.trim()
+              ? `No attendance logs matching "${searchQuery.trim()}"`
+              : 'No student attendance records found for this period.'}
+          </p>
         </div>
       ) : (
         <div className="overflow-x-auto">

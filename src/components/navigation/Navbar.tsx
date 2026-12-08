@@ -260,6 +260,9 @@ export function Navbar() {
                 { tab: 'enroll', label: 'Dual Enrollment', icon: UserPlus },
                 { tab: 'notices', label: 'Announcements', icon: Send },
                 { tab: 'attendance', label: 'Staff Attendance', icon: QrCode },
+                ...(currentSchool?.enabled_modules?.student_attendance === true
+                  ? [{ tab: 'student-attendance', label: 'Student Attendance', icon: Shield }]
+                  : []),
                 { tab: 'pickup-log', label: 'Safe Pick-Up Audit', icon: Shield },
                 { tab: 'admin-security', label: 'Security & Password', icon: KeyRound },
               ].map((item) => {

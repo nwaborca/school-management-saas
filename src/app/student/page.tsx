@@ -12,6 +12,7 @@ import { uploadReceiptToStorage } from '@/lib/supabase';
 import { QRCodeSVG } from 'qrcode.react';
 import { SchoolLogo } from '@/components/SchoolLogo';
 import { ModuleLockedBanner } from '@/components/ModuleLockedBanner';
+import { StudentCampusAttendanceCard } from '@/components/StudentCampusAttendanceCard';
 import { isModuleEnabled } from '@/lib/modules';
 import {
   GraduationCap,
@@ -72,7 +73,7 @@ export default function StudentDashboardPage() {
     isAuthReady,
   } = useApp();
 
-  const [activeTab, setActiveTab] = useState<'results' | 'fees' | 'pickup' | 'awards'>('results');
+  const [activeTab, setActiveTab] = useState<'results' | 'fees' | 'pickup' | 'awards' | 'campus-attendance'>('results');
   const [selectedTerm, setSelectedTerm] = useState('1st Term');
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
 
@@ -621,10 +622,25 @@ export default function StudentDashboardPage() {
           >
             3D Academic Trophy
           </button>
+          {currentSchool?.enabled_modules?.student_attendance === true && (
+            <button
+              onClick={() => setActiveTab('campus-attendance')}
+              className={`pb-3 text-sm font-bold transition border-b-2 cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
+                activeTab === 'campus-attendance'
+                  ? 'border-blue-600 text-blue-600 font-bold'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <span>Campus Attendance</span>
+            </button>
+          )}
         </div>
 
         {/* Content Container with Anchor for Mobile Drawer Navigation */}
         <div id="student-content-panel" className="scroll-mt-20">
+        {activeTab === 'campus-attendance' && currentSchool?.enabled_modules?.student_attendance === true && (
+          <StudentCampusAttendanceCard studentId={activeStudent.id} />
+        )}
         {/* TAB 1: OFFICIAL RESULT SHEET */}
         {activeTab === 'results' && (
           <div className="space-y-4">

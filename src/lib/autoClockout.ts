@@ -41,7 +41,8 @@ export function isAutoClosedAt4PM(clockOutTime?: string | null): boolean {
  */
 export async function autoCloseOpenAttendance(
   supabase: SupabaseClient,
-  rows: any[]
+  rows: any[],
+  tableName: 'staff_attendance' | 'student_attendance' = 'staff_attendance'
 ): Promise<any[]> {
   if (!rows || rows.length === 0) return rows;
 
@@ -75,7 +76,7 @@ export async function autoCloseOpenAttendance(
   await Promise.all(
     updates.map((u) =>
       supabase
-        .from('staff_attendance')
+        .from(tableName)
         .update({ clock_out_time: u.clock_out_time })
         .eq('id', u.id)
     )

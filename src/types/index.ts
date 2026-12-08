@@ -17,7 +17,23 @@ export type ModuleKey =
   | 'nursery_commentary'
   | 'fee_tracking'
   | 'staff_qr_attendance'
-  | 'safe_pickup_gate';
+  | 'safe_pickup_gate'
+  | 'student_attendance';
+
+export interface StudentAttendanceRecord {
+  id: string;
+  school_id: string;
+  student_id: string;
+  attendance_date: string;
+  clock_in_time: string;
+  clock_out_time?: string | null;
+  clock_in_lat?: number | null;
+  clock_in_lng?: number | null;
+  distance_meters?: number | null;
+  status: string;
+  notes?: string | null;
+  created_at: string;
+}
 
 export type EnabledModules = Record<ModuleKey, boolean>;
 

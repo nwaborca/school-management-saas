@@ -25,13 +25,25 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const updated = await autoCloseOpenAttendance(supabase, openRows || []);
+    const updated = await autoCloseOpenAttendance(supabase, openRows || [], 'staff_attendance');
     const closedCount = updated.filter((r) => Boolean(r.clock_out_time)).length;
+
+    const { data: openStudentRows } = await supabase
+      .from('student_attendance')
+      .select('*')
+      .is('clock_out_time', null);
+
+    const updatedStudents = await autoCloseOpenAttendance(
+      supabase,
+      openStudentRows || [],
+      'student_attendance'
+    );
+    const closedStudentCount = updatedStudents.filter((r) => Boolean(r.clock_out_time)).length;
 
     return NextResponse.json({
       success: true,
-      checked: (openRows || []).length,
-      autoClosed: closedCount,
+      checked: (openRows || []).length + (openStudentRows || []).length,
+      autoClosed: closedCount + closedStudentCount,
     });
   } catch (err: any) {
     return NextResponse.json(

@@ -6,6 +6,7 @@ export const DEFAULT_ENABLED_MODULES: EnabledModules = {
   fee_tracking: true,
   staff_qr_attendance: true,
   safe_pickup_gate: true,
+  student_attendance: false,
 };
 
 export interface ModuleMetadata {
@@ -40,6 +41,11 @@ export const MODULE_METADATA: ModuleMetadata[] = [
     label: 'Safe Pick-Up & Gate',
     description: 'Parent/student 5-hour Safe Pick-Up OTP generator & /gate security checkpoint',
   },
+  {
+    key: 'student_attendance',
+    label: 'Student Geofenced Clock-In/Out (Tutorials)',
+    description: 'GPS-geofenced student attendance clock-in/out for tutorial centers & academies',
+  },
 ];
 
 export interface TierPreset {
@@ -60,6 +66,7 @@ export const TIER_PRESETS: Record<Exclude<PlanTier, 'CUSTOM'>, TierPreset> = {
       fee_tracking: true,
       staff_qr_attendance: false,
       safe_pickup_gate: false,
+      student_attendance: false,
     },
   },
   OPERATIONS: {
@@ -72,6 +79,7 @@ export const TIER_PRESETS: Record<Exclude<PlanTier, 'CUSTOM'>, TierPreset> = {
       fee_tracking: true,
       staff_qr_attendance: true,
       safe_pickup_gate: false,
+      student_attendance: false,
     },
   },
   SHIELD: {
@@ -84,6 +92,7 @@ export const TIER_PRESETS: Record<Exclude<PlanTier, 'CUSTOM'>, TierPreset> = {
       fee_tracking: true,
       staff_qr_attendance: true,
       safe_pickup_gate: true,
+      student_attendance: false,
     },
   },
 };
@@ -95,6 +104,7 @@ export function normalizeEnabledModules(raw?: Partial<EnabledModules> | null): E
     fee_tracking: raw?.fee_tracking ?? true,
     staff_qr_attendance: raw?.staff_qr_attendance ?? true,
     safe_pickup_gate: raw?.safe_pickup_gate ?? true,
+    student_attendance: raw?.student_attendance ?? false,
   };
 }
 

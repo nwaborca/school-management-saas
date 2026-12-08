@@ -12,6 +12,7 @@ const ALLOWED_TABLES = [
   'fee_structures',
   'receipts',
   'staff_attendance',
+  'student_attendance',
   'pickup_passes',
   'schools',
   'announcements',
@@ -98,6 +99,7 @@ export async function GET(req: NextRequest) {
       feesRes,
       receiptsRes,
       attendanceRes,
+      studentAttendanceRes,
       passesRes,
       announcementsRes,
       dismissalsRes,
@@ -110,6 +112,7 @@ export async function GET(req: NextRequest) {
       supabase.from('fee_structures').select('*').eq('school_id', resolvedSchoolId),
       supabase.from('receipts').select('*').eq('school_id', resolvedSchoolId),
       supabase.from('staff_attendance').select('*').eq('school_id', resolvedSchoolId),
+      supabase.from('student_attendance').select('*').eq('school_id', resolvedSchoolId),
       supabase.from('pickup_passes').select('*').eq('school_id', resolvedSchoolId),
       supabase.from('announcements').select('*').eq('school_id', resolvedSchoolId),
       supabase.from('class_dismissal_audits').select('*').eq('school_id', resolvedSchoolId),
@@ -122,7 +125,12 @@ export async function GET(req: NextRequest) {
       return clean;
     });
 
-    const resolvedAttendance = await autoCloseOpenAttendance(supabase, attendanceRes.data || []);
+    const resolvedAttendance = await autoCloseOpenAttendance(supabase, attendanceRes.data || [], 'staff_attendance');
+    const resolvedStudentAttendance = await autoCloseOpenAttendance(
+      supabase,
+      studentAttendanceRes.data || [],
+      'student_attendance'
+    );
 
     return NextResponse.json({
       success: true,
@@ -136,6 +144,7 @@ export async function GET(req: NextRequest) {
         feeStructures: feesRes.data || [],
         receipts: receiptsRes.data || [],
         staffAttendance: resolvedAttendance,
+        studentAttendance: resolvedStudentAttendance,
         pickupPasses: passesRes.data || [],
         announcements: announcementsRes.data || [],
         classDismissalAudits: dismissalsRes.data || [],
@@ -177,6 +186,7 @@ export async function POST(req: NextRequest) {
       const allowedForStudent: AllowedTable[] = [
         'pickup_passes',
         'receipts',
+        'student_attendance',
       ];
       if (!allowedForRestrictedRole(table, allowedForStudent)) {
         return NextResponse.json(
@@ -221,7 +231,7 @@ export async function POST(req: NextRequest) {
     const supabase = getSupabaseAdmin();
 
     // Modular Feature Flag Guard for writes/mutations
-    const guardedTables = ['staff_attendance', 'pickup_passes', 'fee_structures', 'receipts', 'term_results'];
+    const guardedTables = ['staff_attendance', 'student_attendance', 'pickup_passes', 'fee_structures', 'receipts', 'term_results'];
     if (guardedTables.includes(table)) {
       const { data: schoolFlags } = await supabase
         .from('schools')
@@ -232,6 +242,9 @@ export async function POST(req: NextRequest) {
       const mods = schoolFlags?.enabled_modules;
       if (mods) {
         if (table === 'staff_attendance' && mods.staff_qr_attendance === false) {
+          return NextResponse.json({ success: false, message: 'Module not enabled for this school plan' }, { status: 403 });
+        }
+        if (table === 'student_attendance' && mods.student_attendance !== true) {
           return NextResponse.json({ success: false, message: 'Module not enabled for this school plan' }, { status: 403 });
         }
         if (table === 'pickup_passes' && mods.safe_pickup_gate === false) {

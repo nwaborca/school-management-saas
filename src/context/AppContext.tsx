@@ -8,6 +8,7 @@ import {
   School,
   RegisterSchoolPayload,
   StaffAttendance,
+  StudentAttendanceRecord,
   PickupPass,
   AcademicClass,
   AcademicSubject,
@@ -66,6 +67,7 @@ interface AppContextType {
   invoices: TuitionInvoice[];
   announcements: SchoolAnnouncement[];
   staffAttendance: StaffAttendance[];
+  studentAttendance: StudentAttendanceRecord[];
   pickupPasses: PickupPass[];
   classDismissals: ClassDismissalAudit[];
 
@@ -192,6 +194,13 @@ interface AppContextType {
   ) => Promise<{ success: boolean; newPassword?: string; message?: string }>;
   deleteTeacher: (teacherId: string) => void;
   resetStudentPin: (studentId: string) => Promise<{ success: boolean; newPin?: string; message?: string }>;
+  clockInStudent: (params: {
+    studentId: string;
+    latitude: number;
+    longitude: number;
+    distanceMeters: number;
+  }) => Promise<{ success: boolean; message?: string; record?: StudentAttendanceRecord }>;
+  clockOutStudent: (attendanceId: string) => Promise<{ success: boolean; message?: string }>;
   // Theme Management
   theme: 'dark' | 'light';
   toggleTheme: () => void;
@@ -358,6 +367,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       fee_tracking: true,
       staff_qr_attendance: true,
       safe_pickup_gate: true,
+      student_attendance: false,
     },
     plan_tier: 'SHIELD',
     termly_fee_ngn: 75000,
@@ -383,6 +393,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return DEFAULT_SCHOOL;
   });
   const [staffAttendance, setStaffAttendance] = useState<StaffAttendance[]>([]);
+  const [studentAttendance, setStudentAttendance] = useState<StudentAttendanceRecord[]>([]);
   const [pickupPasses, setPickupPasses] = useState<PickupPass[]>([]);
   const [classDismissals, setClassDismissals] = useState<ClassDismissalAudit[]>(() => {
     if (typeof window !== 'undefined') {
@@ -893,6 +904,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             } else if (!isMasterDemoSchool) {
               setStaffAttendance([]);
             }
+          }
+
+          if (Array.isArray(gData.studentAttendance)) {
+            setStudentAttendance(gData.studentAttendance);
+          } else if (!isMasterDemoSchool) {
+            setStudentAttendance([]);
           }
 
           if (Array.isArray(gData.pickupPasses)) {
@@ -3038,6 +3055,70 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return { success: true, newPin };
   };
 
+  const clockInStudent = async (params: {
+    studentId: string;
+    latitude: number;
+    longitude: number;
+    distanceMeters: number;
+  }): Promise<{ success: boolean; message?: string; record?: StudentAttendanceRecord }> => {
+    const activeSchoolId = currentSchool?.id || currentUser?.school_id || DEFAULT_SCHOOL.id;
+    const nowIso = new Date().toISOString();
+    const lagosDate = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Africa/Lagos',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
+
+    const record: StudentAttendanceRecord = {
+      id: generateUUID(),
+      school_id: activeSchoolId,
+      student_id: params.studentId,
+      attendance_date: lagosDate,
+      clock_in_time: nowIso,
+      clock_out_time: null,
+      clock_in_lat: params.latitude,
+      clock_in_lng: params.longitude,
+      distance_meters: Math.round(params.distanceMeters),
+      status: 'Present',
+      created_at: nowIso,
+    };
+
+    const res = await mutateTenantData({
+      action: 'insert',
+      table: 'student_attendance',
+      payload: record,
+    });
+
+    if (!res.success) {
+      return { success: false, message: res.message || 'Failed to record student clock-in.' };
+    }
+
+    setStudentAttendance((prev) => [record, ...prev]);
+    return { success: true, record };
+  };
+
+  const clockOutStudent = async (
+    attendanceId: string
+  ): Promise<{ success: boolean; message?: string }> => {
+    const nowIso = new Date().toISOString();
+    const res = await mutateTenantData({
+      action: 'update',
+      table: 'student_attendance',
+      payload: { clock_out_time: nowIso },
+      filter: { id: attendanceId },
+    });
+
+    if (!res.success) {
+      return { success: false, message: res.message || 'Failed to record student clock-out.' };
+    }
+
+    setStudentAttendance((prev) =>
+      prev.map((r) => (r.id === attendanceId ? { ...r, clock_out_time: nowIso } : r))
+    );
+    return { success: true };
+  };
+
   // Phase 3: School Geofence Update (Admin)
   const updateSchoolGeofence = async (params: {
     latitude: number;
@@ -3921,6 +4002,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       invoices,
       announcements,
       staffAttendance,
+      studentAttendance,
       pickupPasses,
       classDismissals,
       registerSchool,
@@ -3950,6 +4032,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       updateTeacher,
       deleteTeacher,
       resetStudentPin,
+      clockInStudent,
+      clockOutStudent,
       theme,
       toggleTheme,
       resultsPublished,
@@ -3982,6 +4066,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       invoices,
       announcements,
       staffAttendance,
+      studentAttendance,
       pickupPasses,
       classDismissals,
       feeStructures,

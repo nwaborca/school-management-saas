@@ -12,6 +12,7 @@ import TeacherRegistry from '@/components/TeacherRegistry';
 import EnrollStudentForm from '@/components/EnrollStudentForm';
 import StaffAttendanceQROverlay from '@/components/StaffAttendanceQROverlay';
 import { ModuleLockedBanner } from '@/components/ModuleLockedBanner';
+import { AdminStudentAttendanceTab } from '@/components/AdminStudentAttendanceTab';
 import { isModuleEnabled } from '@/lib/modules';
 import { isAutoClosedAt4PM } from '@/lib/autoClockout';
 import {
@@ -785,6 +786,22 @@ export default function AdminHubPage() {
                   {todayIsoDate ? staffAttendance.filter((a) => a.check_in_time.startsWith(todayIsoDate)).length : staffAttendance.length} Today
                 </span>
               </button>
+
+              {currentSchool?.enabled_modules?.student_attendance === true && (
+                <button
+                  onClick={() => setActiveTab('student-attendance' as any)}
+                  className={`w-full text-left px-3 py-2.5 rounded-lg text-xs font-medium flex items-center justify-between transition cursor-pointer ${
+                    (activeTab as string) === 'student-attendance'
+                      ? 'bg-blue-50 text-blue-700 font-semibold'
+                      : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 truncate">
+                    <Shield className="w-4 h-4 shrink-0 text-slate-500" />
+                    <span className="truncate">Student Attendance</span>
+                  </div>
+                </button>
+              )}
 
               <button
                 onClick={() => setActiveTab('pickup-log')}
@@ -1878,6 +1895,10 @@ export default function AdminHubPage() {
         {activeTab === 'attendance' && !isModuleEnabled(currentSchool, 'staff_qr_attendance') && (
           <ModuleLockedBanner moduleName="Staff QR Attendance" className="my-6" />
         )}
+        {(activeTab as string) === 'student-attendance' && currentSchool?.enabled_modules?.student_attendance === true && (
+          <AdminStudentAttendanceTab />
+        )}
+
         {activeTab === 'attendance' && isModuleEnabled(currentSchool, 'staff_qr_attendance') && (
           <div className="space-y-6">
             {/* Header + Actions */}

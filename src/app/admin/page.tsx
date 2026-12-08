@@ -3781,8 +3781,12 @@ export default function AdminHubPage() {
       <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200 px-2 py-1.5 flex items-center justify-around shadow-lg">
         <button
           type="button"
-          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-          className="flex flex-col items-center gap-0.5 px-3 py-1 text-slate-600 hover:text-blue-600"
+          onClick={() => {
+            setActiveTab('roster');
+            window.dispatchEvent(new CustomEvent('aegis-close-mobile-menu'));
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          className={`flex flex-col items-center gap-0.5 px-3 py-1 ${activeTab === 'roster' ? 'text-blue-600' : 'text-slate-600'}`}
         >
           <Shield className="w-4 h-4" />
           <span className="text-[10px] font-semibold">Home</span>

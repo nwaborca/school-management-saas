@@ -475,7 +475,9 @@ test.describe('Aegis Platform E2E & Stress Test Suite', () => {
     await page.waitForURL(/\/gate/, { timeout: 15000 });
     await expect(page.getByTestId('module-locked-banner')).toBeVisible({ timeout: 10000 });
 
-    // 7d. Verify /student Safe Pick-Up tab shows upgrade lock banner
+    // 7d. Clear gate_security session and verify /student Safe Pick-Up tab shows upgrade lock banner
+    await page.evaluate(() => localStorage.clear());
+    await page.context().clearCookies();
     await page.goto('/login');
     await page.getByRole('button', { name: 'Student / Parent', exact: true }).click();
     await page.locator('input[placeholder="e.g. AEGIS-XXXX"]').fill(TEST_INVITE_CODE);

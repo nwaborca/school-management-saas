@@ -636,6 +636,13 @@ export default function StudentDashboardPage() {
           )}
         </div>
 
+        {/* Prominent Campus Attendance Card on Overview when enabled */}
+        {currentSchool?.enabled_modules?.student_attendance === true && activeTab !== 'campus-attendance' && (
+          <div className="mb-6">
+            <StudentCampusAttendanceCard studentId={activeStudent.id} />
+          </div>
+        )}
+
         {/* Content Container with Anchor for Mobile Drawer Navigation */}
         <div id="student-content-panel" className="scroll-mt-20">
         {activeTab === 'campus-attendance' && currentSchool?.enabled_modules?.student_attendance === true && (

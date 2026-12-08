@@ -486,7 +486,27 @@ test.describe('Aegis Platform E2E & Stress Test Suite', () => {
     await page.locator('button:has-text("Safe Pick-Up")').first().click();
     await expect(page.getByTestId('module-locked-banner')).toBeVisible({ timeout: 10000 });
 
-    // 7e. Restore safe_pickup_gate ON
+    // 7e. Enable student_attendance and verify /student shows Campus Attendance card on main screen
+    const enableStudentAttRes = await page.request.patch(`/api/founder/schools/${TEST_SCHOOL_ID}/modules`, {
+      data: {
+        founderPassword,
+        enabled_modules: {
+          auto_grading_results: true,
+          nursery_commentary: true,
+          fee_tracking: true,
+          staff_qr_attendance: true,
+          safe_pickup_gate: true,
+          student_attendance: true,
+        },
+        plan_tier: 'SHIELD',
+        termly_fee_ngn: 75000,
+      },
+    });
+    expect(enableStudentAttRes.status()).toBe(200);
+    await page.goto('/student');
+    await expect(page.getByRole('button', { name: /Clock In on Campus/i }).first()).toBeVisible({ timeout: 15000 });
+
+    // 7f. Restore default modules (safe_pickup_gate ON, student_attendance OFF)
     const restoreRes = await page.request.patch(`/api/founder/schools/${TEST_SCHOOL_ID}/modules`, {
       data: {
         founderPassword,
@@ -496,6 +516,7 @@ test.describe('Aegis Platform E2E & Stress Test Suite', () => {
           fee_tracking: true,
           staff_qr_attendance: true,
           safe_pickup_gate: true,
+          student_attendance: false,
         },
         plan_tier: 'SHIELD',
         termly_fee_ngn: 75000,

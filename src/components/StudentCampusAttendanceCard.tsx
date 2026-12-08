@@ -4,7 +4,7 @@ import React, { useState, useMemo } from 'react';
 import { useApp } from '@/context/AppContext';
 import { calculateHaversineDistance } from '@/lib/geofence';
 import { getLagosDateTime, isAutoClosedAt4PM } from '@/lib/autoClockout';
-import { MapPin, Clock, CheckCircle2, AlertTriangle, LogOut } from 'lucide-react';
+import { MapPin, Clock, CheckCircle2, AlertTriangle, LogOut, QrCode } from 'lucide-react';
 
 export function StudentCampusAttendanceCard({ studentId }: { studentId: string }) {
   const { currentSchool, studentAttendance, clockInStudent, clockOutStudent } = useApp();
@@ -164,23 +164,34 @@ export function StudentCampusAttendanceCard({ studentId }: { studentId: string }
             )}
           </div>
 
-          <div>
+          <div className="flex flex-wrap items-center gap-2">
             {!todayRecord ? (
-              <button
-                type="button"
-                onClick={handleClockIn}
-                disabled={loading}
-                className="px-5 py-2.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-bold flex items-center gap-2 transition cursor-pointer disabled:opacity-50 shadow-xs"
-              >
-                <MapPin className="w-4 h-4" />
-                <span>{loading ? 'Verifying GPS...' : 'Clock In Now'}</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={handleClockIn}
+                  disabled={loading}
+                  className="px-5 py-2.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-bold flex items-center gap-2 transition cursor-pointer disabled:opacity-50 shadow-xs"
+                >
+                  <MapPin className="w-4 h-4" />
+                  <span>{loading ? 'Verifying GPS...' : 'Clock In on Campus'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleClockIn}
+                  disabled={loading}
+                  className="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-[#011B33] border border-slate-200 text-xs font-bold flex items-center gap-2 transition cursor-pointer disabled:opacity-50"
+                >
+                  <QrCode className="w-4 h-4 text-[#2563EB]" />
+                  <span>Scan Campus QR Code</span>
+                </button>
+              </>
             ) : !todayRecord.clock_out_time ? (
               <button
                 type="button"
                 onClick={handleClockOut}
                 disabled={loading}
-                className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-2 transition cursor-pointer disabled:opacity-50"
+                className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-2 transition cursor-pointer disabled:opacity-50"
               >
                 <LogOut className="w-4 h-4" />
                 <span>{loading ? 'Clocking Out...' : 'Clock Out'}</span>

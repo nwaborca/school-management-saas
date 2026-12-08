@@ -28,6 +28,7 @@ import {
   SubscriptionStatus,
 } from '@/types';
 import { MODULE_METADATA, TIER_PRESETS, normalizeEnabledModules } from '@/lib/modules';
+import { FounderQuestionVaultCard } from '@/components/FounderQuestionVaultCard';
 
 interface ManagedSchool {
   id: string;
@@ -489,6 +490,9 @@ export default function FounderConsolePage() {
             </div>
           )}
         </div>
+
+        {/* Phase 2: Shared Past Question Vault Manager */}
+        <FounderQuestionVaultCard />
       </div>
     </div>
   );

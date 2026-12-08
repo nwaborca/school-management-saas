@@ -141,9 +141,38 @@ export function AcademicCbtBuilder() {
 
   // Questions & Bulk Paste
   const [questions, setQuestions] = useState<CbtQuestion[]>([]);
+  const [questionSourceTab, setQuestionSourceTab] = useState<'vault' | 'ai' | 'paste'>('vault');
   const [bulkText, setBulkText] = useState('');
   const [bulkSubjectTag, setBulkSubjectTag] = useState('Mathematics');
   const [savingQuestions, setSavingQuestions] = useState(false);
+
+  // Vault State
+  const [vaultStandard, setVaultStandard] = useState('WAEC');
+  const [vaultSubject, setVaultSubject] = useState('ALL');
+  const [vaultQuestions, setVaultQuestions] = useState<any[]>([]);
+  const [selectedVaultIds, setSelectedVaultIds] = useState<Record<string, boolean>>({});
+  const [loadingVault, setLoadingVault] = useState(false);
+
+  // AI Generator State
+  const [aiStandard, setAiStandard] = useState('WAEC');
+  const [aiSubject, setAiSubject] = useState('Physics');
+  const [aiTopic, setAiTopic] = useState('');
+  const [aiCount, setAiCount] = useState(5);
+  const [aiGenerated, setAiGenerated] = useState<any[]>([]);
+  const [generatingAi, setGeneratingAi] = useState(false);
+
+  // Manual Single Question State
+  const [showManualForm, setShowManualForm] = useState(false);
+  const [manualQ, setManualQ] = useState({
+    question_text: '',
+    option_a: '',
+    option_b: '',
+    option_c: '',
+    option_d: '',
+    correct_option: 'A' as 'A' | 'B' | 'C' | 'D',
+    explanation: '',
+  });
+  const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null);
 
   // Attempts / Results
   const [attempts, setAttempts] = useState<any[]>([]);
@@ -290,6 +319,172 @@ export function AcademicCbtBuilder() {
     await loadExams();
   };
 
+  const loadVault = useCallback(async () => {
+    setLoadingVault(true);
+    try {
+      const params = new URLSearchParams({
+        exam_standard: vaultStandard,
+        subject: vaultSubject,
+        limit: '50',
+      });
+      const res = await fetch(`/api/cbt/bank?${params.toString()}`);
+      const data = await res.json();
+      setVaultQuestions(data.questions || []);
+      setSelectedVaultIds({});
+    } finally {
+      setLoadingVault(false);
+    }
+  }, [vaultStandard, vaultSubject]);
+
+  useEffect(() => {
+    if (subView === 'questions' && questionSourceTab === 'vault') {
+      loadVault();
+    }
+  }, [subView, questionSourceTab, loadVault]);
+
+  const handleImportVault = async () => {
+    if (!schoolId || !selectedExam) return;
+    const picked = vaultQuestions.filter((q) => selectedVaultIds[q.id]);
+    if (picked.length === 0) return;
+    setSavingQuestions(true);
+    try {
+      const payload = picked.map((q) => ({
+        subject: bulkSubjectTag || q.subject || selectedExam.subject,
+        question_text: q.question_text,
+        option_a: q.option_a,
+        option_b: q.option_b,
+        option_c: q.option_c,
+        option_d: q.option_d,
+        correct_option: q.correct_option,
+        explanation: q.explanation || undefined,
+        marks: 1,
+      }));
+      const res = await fetch('/api/cbt', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'bulk_add_questions',
+          schoolId,
+          examId: selectedExam.id,
+          questions: payload,
+        }),
+      });
+      if (res.ok) {
+        setSelectedVaultIds({});
+        await loadQuestions(selectedExam);
+        await loadExams();
+        showToast(`Imported ${payload.length} questions from Past Question Vault!`);
+      }
+    } finally {
+      setSavingQuestions(false);
+    }
+  };
+
+  const handleGenerateAi = async () => {
+    if (!aiTopic.trim()) return;
+    setGeneratingAi(true);
+    try {
+      const res = await fetch('/api/cbt/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          exam_standard: aiStandard,
+          subject: aiSubject,
+          topic: aiTopic.trim(),
+          count: aiCount,
+        }),
+      });
+      const data = await res.json();
+      setAiGenerated(data.questions || []);
+    } finally {
+      setGeneratingAi(false);
+    }
+  };
+
+  const handleAddAiToExam = async () => {
+    if (!schoolId || !selectedExam || aiGenerated.length === 0) return;
+    setSavingQuestions(true);
+    try {
+      const payload = aiGenerated.map((q) => ({
+        subject: bulkSubjectTag || aiSubject,
+        question_text: q.question_text,
+        option_a: q.option_a,
+        option_b: q.option_b,
+        option_c: q.option_c,
+        option_d: q.option_d,
+        correct_option: q.correct_option,
+        explanation: q.explanation || undefined,
+        marks: 1,
+      }));
+      const res = await fetch('/api/cbt', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'bulk_add_questions',
+          schoolId,
+          examId: selectedExam.id,
+          questions: payload,
+        }),
+      });
+      if (res.ok) {
+        setAiGenerated([]);
+        await loadQuestions(selectedExam);
+        await loadExams();
+        showToast(`Added ${payload.length} AI-generated questions!`);
+      }
+    } finally {
+      setSavingQuestions(false);
+    }
+  };
+
+  const handleSaveManualQuestion = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!schoolId || !selectedExam || !manualQ.question_text.trim()) return;
+    setSavingQuestions(true);
+    try {
+      if (editingQuestionId) {
+        await fetch('/api/cbt', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'update_question',
+            schoolId,
+            questionId: editingQuestionId,
+            updates: { ...manualQ, subject: bulkSubjectTag },
+          }),
+        });
+        setEditingQuestionId(null);
+        showToast('Question updated!');
+      } else {
+        await fetch('/api/cbt', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'bulk_add_questions',
+            schoolId,
+            examId: selectedExam.id,
+            questions: [{ ...manualQ, subject: bulkSubjectTag, marks: 1 }],
+          }),
+        });
+        showToast('Question added!');
+      }
+      setManualQ({
+        question_text: '',
+        option_a: '',
+        option_b: '',
+        option_c: '',
+        option_d: '',
+        correct_option: 'A',
+        explanation: '',
+      });
+      setShowManualForm(false);
+      await loadQuestions(selectedExam);
+      await loadExams();
+    } finally {
+      setSavingQuestions(false);
+    }
+  };
+
   const handleSyncGradebook = async () => {
     if (!schoolId || !selectedExam) return;
     setSyncingGradebook(true);
@@ -433,7 +628,7 @@ export function AcademicCbtBuilder() {
 
       {subView === 'questions' && selectedExam && (
         <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-4">
-          <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
             <button
               type="button"
               onClick={() => setSubView('list')}
@@ -442,51 +637,260 @@ export function AcademicCbtBuilder() {
               <ArrowLeft className="w-4 h-4" />
               <span>Back to Exams</span>
             </button>
-            <span className="text-xs font-bold text-slate-900 truncate">{selectedExam.title} ({questions.length} Qs)</span>
-          </div>
-
-          {/* Smart Bulk Paste Importer */}
-          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
-                <Sparkles className="w-4 h-4 text-blue-600" />
-                <span>Smart Bulk Paste Question Importer</span>
-              </div>
-              {selectedExam.exam_mode === 'multi_subject' && (
-                <select
-                  value={bulkSubjectTag}
-                  onChange={(e) => setBulkSubjectTag(e.target.value)}
-                  className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700"
-                >
-                  {selectedExam.subject.split(',').map((s) => s.trim()).filter(Boolean).map((s) => (
-                    <option key={s} value={s}>{s}</option>
-                  ))}
-                </select>
-              )}
-            </div>
-
-            <textarea
-              rows={6}
-              value={bulkText}
-              onChange={(e) => setBulkText(e.target.value)}
-              placeholder={`1. What is the SI unit of force?\nA) Joule\nB) Newton\nC) Watt\nD) Pascal\nAnswer: B\nExplanation: Force is measured in Newtons (N).`}
-              className="w-full p-3 rounded-lg bg-white border border-slate-200 text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-            />
-
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-slate-600">
-                Detected <span className="text-blue-600 font-bold">{detectedQuestions.length}</span> valid questions
-              </span>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold text-slate-900 truncate">{selectedExam.title} ({questions.length} Qs)</span>
               <button
                 type="button"
-                disabled={detectedQuestions.length === 0 || savingQuestions}
-                onClick={handleSaveBulkQuestions}
-                className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+                onClick={async () => {
+                  await handleTogglePublish(selectedExam);
+                  setSelectedExam((prev) => prev ? { ...prev, status: prev.status === 'published' ? 'draft' : 'published' } : prev);
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
+                  selectedExam.status === 'published'
+                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                    : 'bg-blue-600 hover:bg-blue-700 text-white'
+                }`}
               >
-                {savingQuestions ? 'Saving...' : `Import ${detectedQuestions.length} Questions`}
+                {selectedExam.status === 'published' ? 'Unpublish (Draft)' : 'Publish Exam'}
               </button>
             </div>
           </div>
+
+          {/* 3-Tab Question Source Switcher */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="inline-flex rounded-lg bg-slate-100 p-1 border border-slate-200">
+              {[
+                { key: 'vault', label: 'Past Question Vault' },
+                { key: 'ai', label: 'AI Topic Generator' },
+                { key: 'paste', label: 'Bulk Paste & Manual' },
+              ].map((t) => (
+                <button
+                  key={t.key}
+                  type="button"
+                  onClick={() => setQuestionSourceTab(t.key as any)}
+                  className={`px-3 py-1.5 rounded-md text-xs font-bold transition cursor-pointer ${
+                    questionSourceTab === t.key ? 'bg-white text-blue-700 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+
+            {selectedExam.exam_mode === 'multi_subject' && (
+              <select
+                value={bulkSubjectTag}
+                onChange={(e) => setBulkSubjectTag(e.target.value)}
+                className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700"
+              >
+                {selectedExam.subject.split(',').map((s) => s.trim()).filter(Boolean).map((s) => (
+                  <option key={s} value={s}>Tag: {s}</option>
+                ))}
+              </select>
+            )}
+          </div>
+
+          {/* TAB 1: Past Question Vault */}
+          {questionSourceTab === 'vault' && (
+            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={vaultStandard}
+                    onChange={(e) => setVaultStandard(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold"
+                  >
+                    {['COMMON_ENTRANCE', 'BECE', 'WAEC', 'NECO', 'JAMB', 'IGCSE'].map((std) => (
+                      <option key={std} value={std}>{std}</option>
+                    ))}
+                  </select>
+                  <input
+                    type="text"
+                    value={vaultSubject === 'ALL' ? '' : vaultSubject}
+                    onChange={(e) => setVaultSubject(e.target.value || 'ALL')}
+                    placeholder="Filter subject (e.g. Physics)"
+                    className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs"
+                  />
+                </div>
+                <button
+                  type="button"
+                  disabled={Object.values(selectedVaultIds).filter(Boolean).length === 0 || savingQuestions}
+                  onClick={handleImportVault}
+                  className="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+                >
+                  Import Selected ({Object.values(selectedVaultIds).filter(Boolean).length})
+                </button>
+              </div>
+
+              {loadingVault ? (
+                <p className="text-xs text-slate-500 py-4 text-center">Loading Past Question Vault...</p>
+              ) : vaultQuestions.length === 0 ? (
+                <p className="text-xs text-slate-500 py-4 text-center">No vault questions found for this filter.</p>
+              ) : (
+                <div className="max-h-72 overflow-y-auto space-y-2 pr-1">
+                  {vaultQuestions.map((vq) => (
+                    <label key={vq.id} className="flex items-start gap-2.5 p-3 rounded-lg bg-white border border-slate-200 cursor-pointer hover:border-blue-300">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(selectedVaultIds[vq.id])}
+                        onChange={(e) => setSelectedVaultIds((prev) => ({ ...prev, [vq.id]: e.target.checked }))}
+                        className="mt-1"
+                      />
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-slate-900">{vq.question_text}</p>
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                          {vq.exam_standard} • {vq.subject} • Ans: {vq.correct_option}
+                        </p>
+                      </div>
+                    </label>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB 2: AI Topic Generator */}
+          {questionSourceTab === 'ai' && (
+            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                <select value={aiStandard} onChange={(e) => setAiStandard(e.target.value)} className="px-2.5 py-2 rounded-lg bg-white border border-slate-200 text-xs font-semibold">
+                  {['SCHOOL', 'COMMON_ENTRANCE', 'BECE', 'WAEC', 'NECO', 'JAMB', 'IGCSE'].map((std) => (
+                    <option key={std} value={std}>{std}</option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  value={aiSubject}
+                  onChange={(e) => setAiSubject(e.target.value)}
+                  placeholder="Subject (e.g. Chemistry)"
+                  className="px-2.5 py-2 rounded-lg bg-white border border-slate-200 text-xs"
+                />
+                <input
+                  type="text"
+                  value={aiTopic}
+                  onChange={(e) => setAiTopic(e.target.value)}
+                  placeholder="Topic (e.g. Organic Chemistry)"
+                  className="px-2.5 py-2 rounded-lg bg-white border border-slate-200 text-xs"
+                />
+                <div className="flex gap-2">
+                  <select value={aiCount} onChange={(e) => setAiCount(Number(e.target.value))} className="px-2.5 py-2 rounded-lg bg-white border border-slate-200 text-xs font-semibold">
+                    {[5, 10, 15, 20].map((c) => (
+                      <option key={c} value={c}>{c} Qs</option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={generatingAi || !aiTopic.trim()}
+                    onClick={handleGenerateAi}
+                    className="flex-1 px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+                  >
+                    {generatingAi ? 'Generating...' : 'Generate'}
+                  </button>
+                </div>
+              </div>
+
+              {aiGenerated.length > 0 && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-700">Preview ({aiGenerated.length} generated)</span>
+                    <button
+                      type="button"
+                      disabled={savingQuestions}
+                      onClick={handleAddAiToExam}
+                      className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                    >
+                      Add to Exam
+                    </button>
+                  </div>
+                  <div className="max-h-60 overflow-y-auto space-y-2">
+                    {aiGenerated.map((gq, idx) => (
+                      <div key={idx} className="p-3 rounded-lg bg-white border border-slate-200 text-xs">
+                        <p className="font-semibold text-slate-900">{idx + 1}. {gq.question_text}</p>
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                          A: {gq.option_a} • B: {gq.option_b} • C: {gq.option_c} • D: {gq.option_d} (Ans: {gq.correct_option})
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB 3: Smart Bulk Paste & Manual Entry */}
+          {questionSourceTab === 'paste' && (
+            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                  <Sparkles className="w-4 h-4 text-blue-600" />
+                  <span>Smart Bulk Paste Question Importer</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingQuestionId(null);
+                    setShowManualForm((p) => !p);
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-blue-700 hover:bg-blue-50 cursor-pointer"
+                >
+                  {showManualForm ? 'Hide Manual Form' : '+ Add Single Question'}
+                </button>
+              </div>
+
+              {showManualForm && (
+                <form onSubmit={handleSaveManualQuestion} className="p-3 rounded-lg bg-white border border-slate-200 space-y-2">
+                  <input
+                    type="text"
+                    required
+                    value={manualQ.question_text}
+                    onChange={(e) => setManualQ({ ...manualQ, question_text: e.target.value })}
+                    placeholder="Question text"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs"
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <input type="text" required value={manualQ.option_a} onChange={(e) => setManualQ({ ...manualQ, option_a: e.target.value })} placeholder="Option A" className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs" />
+                    <input type="text" required value={manualQ.option_b} onChange={(e) => setManualQ({ ...manualQ, option_b: e.target.value })} placeholder="Option B" className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs" />
+                    <input type="text" required value={manualQ.option_c} onChange={(e) => setManualQ({ ...manualQ, option_c: e.target.value })} placeholder="Option C" className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs" />
+                    <input type="text" required value={manualQ.option_d} onChange={(e) => setManualQ({ ...manualQ, option_d: e.target.value })} placeholder="Option D" className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs" />
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <select value={manualQ.correct_option} onChange={(e) => setManualQ({ ...manualQ, correct_option: e.target.value as any })} className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold">
+                      <option value="A">Correct: A</option>
+                      <option value="B">Correct: B</option>
+                      <option value="C">Correct: C</option>
+                      <option value="D">Correct: D</option>
+                    </select>
+                    <input type="text" value={manualQ.explanation} onChange={(e) => setManualQ({ ...manualQ, explanation: e.target.value })} placeholder="Explanation (optional)" className="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs" />
+                    <button type="submit" disabled={savingQuestions} className="px-3.5 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-bold cursor-pointer">
+                      {editingQuestionId ? 'Update' : 'Save'}
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              <textarea
+                rows={5}
+                value={bulkText}
+                onChange={(e) => setBulkText(e.target.value)}
+                placeholder={`1. What is the SI unit of force?\nA) Joule\nB) Newton\nC) Watt\nD) Pascal\nAnswer: B\nExplanation: Force is measured in Newtons (N).`}
+                className="w-full p-3 rounded-lg bg-white border border-slate-200 text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+              />
+
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-slate-600">
+                  Detected <span className="text-blue-600 font-bold">{detectedQuestions.length}</span> valid questions
+                </span>
+                <button
+                  type="button"
+                  disabled={detectedQuestions.length === 0 || savingQuestions}
+                  onClick={handleSaveBulkQuestions}
+                  className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+                >
+                  {savingQuestions ? 'Saving...' : `Import ${detectedQuestions.length} Questions`}
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Existing Questions */}
           <div className="space-y-2">
@@ -502,13 +906,35 @@ export function AcademicCbtBuilder() {
                   </p>
                   <p className="text-[11px] font-bold text-emerald-700">Answer: {q.correct_option}</p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => handleDeleteQuestion(q.id)}
-                  className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg shrink-0 cursor-pointer"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuestionSourceTab('paste');
+                      setShowManualForm(true);
+                      setEditingQuestionId(q.id);
+                      setManualQ({
+                        question_text: q.question_text,
+                        option_a: q.option_a,
+                        option_b: q.option_b,
+                        option_c: q.option_c,
+                        option_d: q.option_d,
+                        correct_option: q.correct_option,
+                        explanation: q.explanation || '',
+                      });
+                    }}
+                    className="px-2 py-1 text-[11px] font-semibold text-blue-600 hover:bg-blue-50 rounded-lg cursor-pointer"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteQuestion(q.id)}
+                    className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -580,11 +1006,33 @@ export function AcademicCbtBuilder() {
               className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs"
             />
             <div className="grid grid-cols-2 gap-2">
-              <select value={examMode} onChange={(e) => setExamMode(e.target.value as any)} className="px-3 py-2 rounded-lg border border-slate-200 text-xs">
+              <select
+                value={examMode}
+                onChange={(e) => {
+                  const nextMode = e.target.value as any;
+                  setExamMode(nextMode);
+                  if (nextMode === 'multi_subject' && examStandard === 'JAMB') {
+                    setDurationMinutes(120);
+                    setTotalMarks(400);
+                  }
+                }}
+                className="px-3 py-2 rounded-lg border border-slate-200 text-xs"
+              >
                 <option value="single_subject">Single-Subject</option>
                 <option value="multi_subject">Multi-Subject Combo</option>
               </select>
-              <select value={examStandard} onChange={(e) => setExamStandard(e.target.value)} className="px-3 py-2 rounded-lg border border-slate-200 text-xs">
+              <select
+                value={examStandard}
+                onChange={(e) => {
+                  const nextStd = e.target.value;
+                  setExamStandard(nextStd);
+                  if (nextStd === 'JAMB' && examMode === 'multi_subject') {
+                    setDurationMinutes(120);
+                    setTotalMarks(400);
+                  }
+                }}
+                className="px-3 py-2 rounded-lg border border-slate-200 text-xs"
+              >
                 <option value="SCHOOL">SCHOOL</option>
                 <option value="COMMON_ENTRANCE">COMMON ENTRANCE</option>
                 <option value="BECE">BECE</option>

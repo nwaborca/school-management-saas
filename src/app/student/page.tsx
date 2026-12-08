@@ -1959,6 +1959,49 @@ export default function StudentDashboardPage() {
         )}
       </div>
           </AnimatedContent>
+      {/* Fixed Mobile Bottom Navigation Bar (md:hidden) */}
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200 px-2 py-1.5 flex items-center justify-around shadow-lg">
+        <button
+          type="button"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          className="flex flex-col items-center gap-0.5 px-3 py-1 text-slate-600 hover:text-blue-600"
+        >
+          <GraduationCap className="w-4 h-4" />
+          <span className="text-[10px] font-semibold">Home</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('pickup')}
+          className={`flex flex-col items-center gap-0.5 px-3 py-1 ${activeTab === 'pickup' ? 'text-blue-600' : 'text-slate-600'}`}
+        >
+          <ShieldCheck className="w-4 h-4" />
+          <span className="text-[10px] font-semibold">Clock In</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('results')}
+          className={`flex flex-col items-center gap-0.5 px-3 py-1 ${activeTab === 'results' ? 'text-blue-600' : 'text-slate-600'}`}
+        >
+          <FileText className="w-4 h-4" />
+          <span className="text-[10px] font-semibold">Results</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('fees')}
+          className={`flex flex-col items-center gap-0.5 px-3 py-1 ${activeTab === 'fees' ? 'text-blue-600' : 'text-slate-600'}`}
+        >
+          <CreditCard className="w-4 h-4" />
+          <span className="text-[10px] font-semibold">Fees</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new CustomEvent('aegis-open-mobile-drawer'))}
+          className="flex flex-col items-center gap-0.5 px-3 py-1 text-slate-600 hover:text-blue-600"
+        >
+          <ShieldCheck className="w-4 h-4" />
+          <span className="text-[10px] font-semibold">Menu</span>
+        </button>
+      </nav>
     </div>
   );
 }

@@ -452,9 +452,31 @@ export default function AdminHubPage() {
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-slate-900">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-        {/* Header */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-slate-200">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 md:py-8 pb-24 md:pb-8 space-y-4 md:space-y-6">
+        {/* Mobile OPay-Style Compact Header (< 768px) */}
+        <div className="flex md:hidden items-center justify-between gap-2 pb-3 border-b border-slate-200">
+          <div className="min-w-0">
+            <h1 className="text-base font-bold text-slate-900 truncate">{schoolInfo.name}</h1>
+            <p className="text-[11px] text-slate-500">Admin Command</p>
+          </div>
+          {currentSchool?.invite_code && (
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard.writeText(currentSchool.invite_code);
+                setPublishToast(`Invite Code ${currentSchool.invite_code} copied!`);
+                setTimeout(() => setPublishToast(null), 3000);
+              }}
+              className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100 active:bg-slate-200 text-slate-800 text-[11px] font-mono font-bold border border-slate-200"
+            >
+              <span>{currentSchool.invite_code}</span>
+              <Copy className="w-3 h-3 text-slate-500" />
+            </button>
+          )}
+        </div>
+
+        {/* Desktop Header (>= 768px) */}
+        <div className="hidden md:flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-slate-200">
           <div>
             <div className="flex items-center gap-2 text-blue-600 text-xs font-semibold uppercase tracking-wider mb-1">
               <Shield className="w-4 h-4" />
@@ -543,21 +565,21 @@ export default function AdminHubPage() {
           </div>
         </div>
 
-        {/* Clean KPI Stat Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="p-5 rounded-xl bg-white border border-slate-200 shadow-sm">
-            <span className="text-xs font-medium text-slate-500">Total Class Arms</span>
-            <p className="text-2xl sm:text-3xl font-bold text-slate-900 mt-2 tabular-nums">{classes.length}</p>
-            <p className="text-xs text-slate-400 mt-1">Creche through SS3 Arm F</p>
+        {/* Clean KPI Stat Cards (Compact 2x2 on Mobile) */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
+          <div className="p-3 md:p-5 rounded-xl bg-white border border-slate-200 shadow-sm">
+            <span className="text-[11px] md:text-xs font-medium text-slate-500">Total Class Arms</span>
+            <p className="text-xl md:text-3xl font-bold text-slate-900 mt-1 md:mt-2 tabular-nums">{classes.length}</p>
+            <p className="hidden sm:block text-xs text-slate-400 mt-1">Creche through SS3 Arm F</p>
           </div>
 
-          <div className="p-5 rounded-xl bg-white border border-slate-200 shadow-sm">
-            <span className="text-xs font-medium text-slate-500">Enrolled Students</span>
-            <p className="text-2xl sm:text-3xl font-bold text-slate-900 mt-2 tabular-nums">{students.length}</p>
-            <p className="text-xs text-slate-400 mt-1">Active registered profiles</p>
+          <div className="p-3 md:p-5 rounded-xl bg-white border border-slate-200 shadow-sm">
+            <span className="text-[11px] md:text-xs font-medium text-slate-500">Enrolled Students</span>
+            <p className="text-xl md:text-3xl font-bold text-slate-900 mt-1 md:mt-2 tabular-nums">{students.length}</p>
+            <p className="hidden sm:block text-xs text-slate-400 mt-1">Active registered profiles</p>
           </div>
 
-          <div className="p-5 rounded-xl bg-white border border-slate-200 shadow-sm">
+          <div className="p-3 md:p-5 rounded-xl bg-white border border-slate-200 shadow-sm">
             <span className="text-xs font-medium text-slate-500">Teaching Staff</span>
             <p className="text-2xl sm:text-3xl font-bold text-slate-900 mt-2 tabular-nums">{teachers.length}</p>
             <p className="text-xs text-slate-400 mt-1">Assigned faculty profiles</p>
@@ -3710,6 +3732,49 @@ export default function AdminHubPage() {
           </div>
         </div>
       )}
+      {/* Fixed Mobile Bottom Navigation Bar (md:hidden) */}
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200 px-2 py-1.5 flex items-center justify-around shadow-lg">
+        <button
+          type="button"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          className="flex flex-col items-center gap-0.5 px-3 py-1 text-slate-600 hover:text-blue-600"
+        >
+          <Shield className="w-4 h-4" />
+          <span className="text-[10px] font-semibold">Home</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('roster')}
+          className={`flex flex-col items-center gap-0.5 px-3 py-1 ${activeTab === 'roster' ? 'text-blue-600' : 'text-slate-600'}`}
+        >
+          <GraduationCap className="w-4 h-4" />
+          <span className="text-[10px] font-semibold">Students</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab((currentSchool?.enabled_modules?.student_attendance ? 'student-attendance' : 'attendance') as any)}
+          className={`flex flex-col items-center gap-0.5 px-3 py-1 ${(activeTab as string) === 'student-attendance' || activeTab === 'attendance' ? 'text-blue-600' : 'text-slate-600'}`}
+        >
+          <QrCode className="w-4 h-4" />
+          <span className="text-[10px] font-semibold">Attendance</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('receipts')}
+          className={`flex flex-col items-center gap-0.5 px-3 py-1 ${activeTab === 'receipts' ? 'text-blue-600' : 'text-slate-600'}`}
+        >
+          <DollarSign className="w-4 h-4" />
+          <span className="text-[10px] font-semibold">Fees</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new CustomEvent('aegis-open-mobile-drawer'))}
+          className="flex flex-col items-center gap-0.5 px-3 py-1 text-slate-600 hover:text-blue-600"
+        >
+          <Shield className="w-4 h-4" />
+          <span className="text-[10px] font-semibold">More</span>
+        </button>
+      </nav>
     </div>
   );
 }

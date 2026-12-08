@@ -972,36 +972,57 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (isInitialMountRef.current) return;
     isInitialMountRef.current = true;
 
-    try {
-      const cookieUser = getSessionCookie();
-      const savedSchool = getSavedSchool();
-      if (savedSchool) {
-        setCurrentSchool(savedSchool);
-      }
-      if (cookieUser) {
-        setCurrentUser(cookieUser);
-        const targetId = cookieUser.school_id || savedSchool?.id;
-        if (isSupabaseConfigured() && targetId) {
-          fetchLiveData(targetId);
+    const hydrateAuth = async () => {
+      try {
+        const cookieUser = getSessionCookie();
+        const savedSchool = getSavedSchool();
+        if (savedSchool) {
+          setCurrentSchool(savedSchool);
         }
-      } else {
-        setCurrentUser(null);
-        setSessionCookie(null);
+        if (cookieUser) {
+          setCurrentUser(cookieUser);
+          const targetId = cookieUser.school_id || savedSchool?.id;
+          if (isSupabaseConfigured() && targetId) {
+            fetchLiveData(targetId);
+          }
+        } else {
+          // Fallback: rehydrate from HttpOnly aegis_session_jwt cookie if local/session storage was cleared
+          try {
+            const res = await fetch('/api/auth/session', { cache: 'no-store' });
+            if (res.ok) {
+              const data = await res.json();
+              if (data?.authenticated && data?.session) {
+                const restoredUser: AuthUser = {
+                  id: data.session.userId,
+                  school_id: data.session.schoolId,
+                  role: data.session.role,
+                  invite_code: data.session.inviteCode,
+                  full_name: data.session.role === 'admin' ? 'School Administrator' : 'Authenticated User',
+                };
+                setCurrentUser(restoredUser);
+                setSessionCookie(restoredUser, savedSchool);
+                if (isSupabaseConfigured() && data.session.schoolId) {
+                  fetchLiveData(data.session.schoolId);
+                }
+              } else {
+                setCurrentUser(null);
+                setSessionCookie(null);
+              }
+            } else {
+              setCurrentUser(null);
+              setSessionCookie(null);
+            }
+          } catch {
+            setCurrentUser(null);
+            setSessionCookie(null);
+          }
+        }
+      } catch {} finally {
+        setIsAuthReady(true);
       }
-    } catch {} finally {
-      setIsAuthReady(true);
-    }
+    };
 
-    // If a valid tenant session exists, sync live data for that tenant.
-    // If no user or saved school is authenticated, DO NOT fetch unscoped rows.
-    if (isSupabaseConfigured()) {
-      const cookieUser = getSessionCookie();
-      const savedSchool = getSavedSchool();
-      const targetId = cookieUser?.school_id || savedSchool?.id;
-      if (targetId) {
-        fetchLiveData(targetId);
-      }
-    }
+    hydrateAuth();
   }, [fetchLiveData]);
 
   // 2. Real-Time Supabase Cloud Subscriptions (`supabase.channel`) across all clients

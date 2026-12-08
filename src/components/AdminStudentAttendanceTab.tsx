@@ -133,7 +133,41 @@ export function AdminStudentAttendanceTab() {
           </p>
         </div>
       ) : (
-        <div className="overflow-x-auto">
+        <>
+          {/* Mobile OPay-Style Slim List (< 768px) */}
+          <div className="md:hidden divide-y divide-slate-100">
+            {filtered.map((rec) => {
+              const std = students.find((s) => s.id === rec.student_id);
+              const autoClosed = rec.clock_out_time ? isAutoClosedAt4PM(rec.clock_out_time) : false;
+              return (
+                <div key={rec.id} className="py-2.5 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-slate-900 truncate">{std?.full_name || 'Student'}</p>
+                    <p className="text-[11px] text-slate-500 truncate">
+                      {std?.class_grade || '—'} • {std?.reg_number || ''}
+                    </p>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <span
+                      className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                        rec.status === 'Present'
+                          ? 'bg-emerald-50 text-emerald-700'
+                          : 'bg-amber-50 text-amber-700'
+                      }`}
+                    >
+                      {autoClosed ? 'Auto-Closed' : rec.status}
+                    </span>
+                    <p className="text-[10px] text-slate-400 font-mono mt-0.5">
+                      {new Date(rec.clock_in_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Desktop Table (>= 768px) */}
+          <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
               <tr>
@@ -181,6 +215,7 @@ export function AdminStudentAttendanceTab() {
             </tbody>
           </table>
         </div>
+        </>
       )}
     </div>
   );

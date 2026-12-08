@@ -2845,21 +2845,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const activeInvite = (currentSchool?.invite_code || currentUser?.invite_code || 'AEGIS-2026').toUpperCase();
     const inviteSuffix = activeInvite.includes('-') ? activeInvite.split('-')[1] : activeInvite.slice(-4);
 
-    let seqNum = teachers.length + 1;
     const existingCodes = new Set(teachers.map((t) => (t.teacher_id_code || '').toUpperCase()));
-    while (
-      existingCodes.has(
-        isSecurity
-          ? `SEC-${inviteSuffix}-${String(seqNum).padStart(3, '0')}`
-          : `TCH/2026/${String(seqNum).padStart(3, '0')}`
-      )
-    ) {
-      seqNum++;
+    const prefix = isSecurity ? `SEC-${inviteSuffix}` : `TCH-${inviteSuffix}`;
+    let teacherIdCode = `${prefix}-${Math.floor(1000 + Math.random() * 9000)}`;
+    while (existingCodes.has(teacherIdCode.toUpperCase())) {
+      teacherIdCode = `${prefix}-${Math.floor(1000 + Math.random() * 9000)}`;
     }
-    const nextSeq = String(seqNum).padStart(3, '0');
-    const teacherIdCode = isSecurity
-      ? `SEC-${inviteSuffix}-${nextSeq}`
-      : `TCH/2026/${nextSeq}`;
     const generatedPassword = isSecurity
       ? `Gate${Math.floor(1000 + Math.random() * 9000)}!`
       : `Tch${Math.floor(1000 + Math.random() * 9000)}!`;
@@ -2927,7 +2918,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       throw new Error(res?.message || 'Failed to save staff member to database.');
     }
 
-    return { teacher: newTeacher, initialPassword: generatedPassword };
+    const savedRow = Array.isArray(res.data) ? res.data[0] : res.data;
+    const finalTeacher: TeacherProfile = savedRow?.staff_id_code
+      ? {
+          ...newTeacher,
+          teacher_id_code: savedRow.staff_id_code,
+          username: savedRow.username || newTeacher.username,
+        }
+      : newTeacher;
+
+    if (finalTeacher.teacher_id_code !== newTeacher.teacher_id_code) {
+      setTeachers((prev) =>
+        prev.map((t) => (t.id === newTeacher.id ? finalTeacher : t))
+      );
+    }
+
+    return { teacher: finalTeacher, initialPassword: generatedPassword };
   };
 
   const updateTeacher = async (

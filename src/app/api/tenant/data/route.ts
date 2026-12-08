@@ -415,12 +415,34 @@ export async function POST(req: NextRequest) {
         res = resolvedConflict
           ? await query.upsert(sanitizedPayload, { onConflict: resolvedConflict })
           : await query.upsert(sanitizedPayload);
+      } else if (table === 'staff' && !Array.isArray(sanitizedPayload)) {
+        res = await query.insert(sanitizedPayload);
+        let attempts = 0;
+        while (
+          res.error &&
+          (res.error.code === '23505' || res.error.message?.includes('staff_staff_id_code_key')) &&
+          attempts < 3
+        ) {
+          attempts++;
+          const baseCode = String(sanitizedPayload.staff_id_code || 'TCH-0000').replace(/-[^-]+$/, '');
+          const newCode = `${baseCode}-${Math.floor(1000 + Math.random() * 9000)}`;
+          sanitizedPayload = {
+            ...sanitizedPayload,
+            staff_id_code: newCode,
+            username: newCode.toLowerCase().replace(/[\/-]/g, '_'),
+          };
+          res = await supabase.from(table).insert(sanitizedPayload);
+        }
       } else {
         res = await query.insert(sanitizedPayload);
       }
 
       if (res.error) {
         return NextResponse.json({ success: false, message: res.error.message }, { status: 400 });
+      }
+
+      if (table === 'staff' && action === 'insert') {
+        return NextResponse.json({ success: true, data: sanitizedPayload });
       }
 
       // If this is an early years or commentary term_results record, the database calculation trigger

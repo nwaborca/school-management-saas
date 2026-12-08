@@ -18,6 +18,7 @@ import { isModuleEnabled } from '@/lib/modules';
 import {
   GraduationCap,
   Award,
+  BookOpen,
   Calendar,
   FileText,
   Printer,
@@ -580,8 +581,90 @@ export default function StudentDashboardPage() {
           </div>
         </div>
 
-        {/* Tab Selection (Desktop / Tablet) */}
-        <div className="hidden md:flex border-b border-slate-200 gap-4 overflow-x-auto">
+        {/* Mobile Quick Actions Grid (OPay-style 4-column) */}
+        <div className="md:hidden bg-white border border-slate-200 rounded-2xl p-3 shadow-sm">
+          <div className="flex items-center justify-between mb-2.5 px-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Quick Actions</span>
+            {currentSchool?.enabled_modules?.cbt_exams === true && (
+              <span className="text-[10px] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">
+                CBT Ready
+              </span>
+            )}
+          </div>
+          <div className="grid grid-cols-4 gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveTab('results')}
+              className={`flex flex-col items-center gap-1.5 p-2 rounded-xl transition ${
+                activeTab === 'results' ? 'bg-blue-50 text-blue-700' : 'text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <div className="w-9 h-9 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center">
+                <FileText className="w-4 h-4" />
+              </div>
+              <span className="text-[11px] font-bold leading-tight text-center">Results</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('fees')}
+              className={`flex flex-col items-center gap-1.5 p-2 rounded-xl transition ${
+                activeTab === 'fees' ? 'bg-blue-50 text-blue-700' : 'text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <div className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center">
+                <CreditCard className="w-4 h-4" />
+              </div>
+              <span className="text-[11px] font-bold leading-tight text-center">Fees</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('pickup')}
+              className={`flex flex-col items-center gap-1.5 p-2 rounded-xl transition ${
+                activeTab === 'pickup' ? 'bg-blue-50 text-blue-700' : 'text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center">
+                <ShieldCheck className="w-4 h-4" />
+              </div>
+              <span className="text-[11px] font-bold leading-tight text-center">Pick-Up</span>
+            </button>
+
+            {currentSchool?.enabled_modules?.cbt_exams === true ? (
+              <button
+                type="button"
+                onClick={() => setActiveTab('cbt')}
+                className={`flex flex-col items-center gap-1.5 p-2 rounded-xl transition ${
+                  activeTab === 'cbt' ? 'bg-blue-600 text-white shadow-sm' : 'bg-blue-50/70 text-blue-700 hover:bg-blue-100'
+                }`}
+              >
+                <div className={`w-9 h-9 rounded-xl flex items-center justify-center ${
+                  activeTab === 'cbt' ? 'bg-white/20 text-white' : 'bg-blue-600 text-white'
+                }`}>
+                  <BookOpen className="w-4 h-4" />
+                </div>
+                <span className="text-[11px] font-bold leading-tight text-center">CBT Exams</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setActiveTab('awards')}
+                className={`flex flex-col items-center gap-1.5 p-2 rounded-xl transition ${
+                  activeTab === 'awards' ? 'bg-blue-50 text-blue-700' : 'text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <div className="w-9 h-9 rounded-xl bg-purple-100 text-purple-600 flex items-center justify-center">
+                  <Award className="w-4 h-4" />
+                </div>
+                <span className="text-[11px] font-bold leading-tight text-center">Awards</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Tab Selection */}
+        <div className="flex border-b border-slate-200 gap-4 overflow-x-auto">
           <button
             onClick={() => setActiveTab('results')}
             className={`pb-3 text-sm font-bold transition border-b-2 cursor-pointer whitespace-nowrap ${
@@ -2017,6 +2100,16 @@ export default function StudentDashboardPage() {
           <CreditCard className="w-4 h-4" />
           <span className="text-[10px] font-semibold">Fees</span>
         </button>
+        {currentSchool?.enabled_modules?.cbt_exams === true && (
+          <button
+            type="button"
+            onClick={() => setActiveTab('cbt')}
+            className={`flex flex-col items-center gap-0.5 px-3 py-1 ${activeTab === 'cbt' ? 'text-blue-600' : 'text-slate-600'}`}
+          >
+            <BookOpen className="w-4 h-4" />
+            <span className="text-[10px] font-semibold">CBT</span>
+          </button>
+        )}
         <button
           type="button"
           onClick={() => window.dispatchEvent(new Event('aegis-toggle-mobile-menu'))}

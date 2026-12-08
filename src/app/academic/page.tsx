@@ -1222,8 +1222,41 @@ export default function AcademicHubPage() {
           )}
         </div>
 
+        {/* Mobile Quick Action: CBT Exams */}
+        {currentSchool?.enabled_modules?.cbt_exams === true && (
+          <div className="md:hidden">
+            <button
+              onClick={() => setActiveTab('cbt')}
+              className={`w-full flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border transition shadow-sm ${
+                activeTab === 'cbt'
+                  ? 'bg-[#1D4ED8] text-white border-[#1D4ED8]'
+                  : 'bg-blue-50/80 text-[#1D4ED8] border-blue-200 hover:bg-blue-100/80'
+              }`}
+            >
+              <div className="flex items-center gap-3">
+                <div className={`w-9 h-9 rounded-xl flex items-center justify-center ${
+                  activeTab === 'cbt' ? 'bg-white/20 text-white' : 'bg-[#1D4ED8] text-white'
+                }`}>
+                  <BookOpen className="w-5 h-5" />
+                </div>
+                <div className="text-left">
+                  <p className="text-sm font-black leading-tight">CBT Exams &amp; Question Bank</p>
+                  <p className={`text-xs ${activeTab === 'cbt' ? 'text-blue-100' : 'text-blue-600/80'}`}>
+                    Create, schedule &amp; import WAEC/NECO/JAMB
+                  </p>
+                </div>
+              </div>
+              <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${
+                activeTab === 'cbt' ? 'bg-white/20 text-white' : 'bg-white text-[#1D4ED8] border border-blue-200'
+              }`}>
+                {activeTab === 'cbt' ? 'Active' : 'Open'}
+              </span>
+            </button>
+          </div>
+        )}
+
         {/* Tab Navigation */}
-        <div className="hidden md:flex border-b border-slate-200 gap-4 overflow-x-auto">
+        <div className="flex border-b border-slate-200 gap-4 overflow-x-auto">
           <button
             onClick={() => setActiveTab('entry')}
             className={`pb-3 text-sm font-bold transition border-b-2 cursor-pointer flex items-center gap-2 whitespace-nowrap ${

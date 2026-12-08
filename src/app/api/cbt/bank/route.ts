@@ -115,14 +115,13 @@ export async function GET(req: NextRequest) {
               })
               .filter(Boolean);
 
-          // 1. Try ALOC Station v1
-          let v1Url = `https://dev.aloc.com.ng/api/v1/questions?subject=${encodeURIComponent(subjectSlug)}&examType=${examType}&limit=20`;
+          // 1. Try ALOC Station v1 (max limit=15)
+          let v1Url = `https://dev.aloc.com.ng/api/v1/questions?subject=${encodeURIComponent(subjectSlug)}&examType=${examType}&limit=15`;
           if (examYear && examYear !== 'ALL' && examYear.toLowerCase() !== 'all') {
             v1Url += `&year=${encodeURIComponent(examYear)}`;
           }
 
           let normalized: any[] = [];
-          let v1ErrMsg = '';
           try {
             const v1Res = await fetch(v1Url, {
               headers: { 'X-API-Key': apiKey, Accept: 'application/json' },
@@ -132,38 +131,13 @@ export async function GET(req: NextRequest) {
               const v1Json = await v1Res.json();
               const rawItems = Array.isArray(v1Json?.data) ? v1Json.data : v1Json?.data ? [v1Json.data] : [];
               normalized = normalizeAlocItems(rawItems);
-              if (normalized.length === 0) v1ErrMsg = 'v1 returned 0 items';
+              if (normalized.length === 0) alocError = 'ALOC v1 returned 0 items';
             } else {
               const snippet = (await v1Res.text()).slice(0, 140);
-              v1ErrMsg = `v1 HTTP ${v1Res.status}: ${snippet}`;
+              alocError = `ALOC v1 HTTP ${v1Res.status}: ${snippet}`;
             }
           } catch (e: any) {
-            v1ErrMsg = `v1 error: ${e?.message || 'network error'}`;
-          }
-
-          // 2. Fallback to ALOC v2 if v1 failed or returned 0 items
-          if (normalized.length === 0) {
-            const v2Type = examStandard === 'JAMB' ? 'utme' : examType;
-            const v2Url = `https://questions.aloc.com.ng/api/v2/m?subject=${encodeURIComponent(subjectSlug)}&type=${v2Type}`;
-            try {
-              const v2Res = await fetch(v2Url, {
-                headers: { AccessToken: apiKey, Accept: 'application/json' },
-                cache: 'no-store',
-              });
-              if (v2Res.ok) {
-                const v2Json = await v2Res.json();
-                const rawItems = Array.isArray(v2Json?.data) ? v2Json.data : v2Json?.data ? [v2Json.data] : [];
-                normalized = normalizeAlocItems(rawItems);
-                if (normalized.length === 0) {
-                  alocError = `${v1ErrMsg}; v2 returned 0 items`;
-                }
-              } else {
-                const snippet = (await v2Res.text()).slice(0, 140);
-                alocError = `${v1ErrMsg}; v2 HTTP ${v2Res.status}: ${snippet}`;
-              }
-            } catch (e: any) {
-              alocError = `${v1ErrMsg}; v2 error: ${e?.message || 'network error'}`;
-            }
+            alocError = `ALOC v1 error: ${e?.message || 'network error'}`;
           }
 
           if (normalized.length > 0) {

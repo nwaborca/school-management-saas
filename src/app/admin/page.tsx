@@ -566,7 +566,7 @@ export default function AdminHubPage() {
         </div>
 
         {/* Clean KPI Stat Cards (Compact 2x2 on Mobile) */}
-        <div className={`${(activeTab as string) === 'student-attendance' ? 'hidden md:grid' : 'grid'} grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4`}>
+        <div className={`${(activeTab as string) === 'student-attendance' || activeTab === 'attendance' ? 'hidden md:grid' : 'grid'} grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4`}>
           <div className="p-3 md:p-5 rounded-xl bg-white border border-slate-200 shadow-sm">
             <span className="text-[11px] md:text-xs font-medium text-slate-500">Total Class Arms</span>
             <p className="text-xl md:text-3xl font-bold text-slate-900 mt-1 md:mt-2 tabular-nums">{classes.length}</p>
@@ -593,7 +593,7 @@ export default function AdminHubPage() {
         </div>
 
         {/* Master Student Search Bar */}
-        <div className={`${(activeTab as string) === 'student-attendance' ? 'hidden md:block' : 'block'} p-4 rounded-xl bg-white border border-slate-200 shadow-sm space-y-3`}>
+        <div className={`${(activeTab as string) === 'student-attendance' || activeTab === 'attendance' ? 'hidden md:block' : 'block'} p-4 rounded-xl bg-white border border-slate-200 shadow-sm space-y-3`}>
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-xs font-semibold text-slate-800">
               <Search className="w-4 h-4 text-blue-600" />
@@ -2228,7 +2228,51 @@ export default function AdminHubPage() {
                 }
 
                 return (
-                  <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                  <>
+                    {/* Mobile OPay-Style Slim List (< 768px) */}
+                    <div className="md:hidden divide-y divide-slate-100 border border-slate-200 rounded-xl bg-white px-3">
+                      {filteredAttendance.map((rec) => {
+                        const autoClosed = rec.clock_out_time ? isAutoClosedAt4PM(rec.clock_out_time) : false;
+                        return (
+                          <div key={rec.id} className="py-2.5 flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="text-xs font-semibold text-slate-900 truncate">{rec.teacher_name}</p>
+                              <p className="text-[11px] text-slate-500 truncate">
+                                Faculty • {new Date(rec.check_in_time).toLocaleDateString()}
+                              </p>
+                            </div>
+                            <div className="shrink-0 text-right">
+                              <span
+                                className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                  autoClosed
+                                    ? 'bg-amber-50 text-amber-700'
+                                    : 'bg-emerald-50 text-emerald-700'
+                                }`}
+                              >
+                                {autoClosed ? 'Auto-Closed' : 'Present'}
+                              </span>
+                              <div className="mt-1 space-y-0.5 text-[10px] font-mono">
+                                <p className="text-slate-600">
+                                  <span className="text-slate-400">In:</span>{' '}
+                                  {new Date(rec.check_in_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                </p>
+                                <p className={rec.clock_out_time ? 'text-slate-600' : 'text-emerald-600 font-semibold'}>
+                                  <span className="text-slate-400 font-normal">Out:</span>{' '}
+                                  {rec.clock_out_time
+                                    ? autoClosed
+                                      ? '16:00'
+                                      : new Date(rec.clock_out_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                                    : 'Active'}
+                                </p>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* Desktop Table (>= 768px) */}
+                    <div className="hidden md:block overflow-x-auto border border-slate-200 rounded-xl">
                     <table className="w-full text-left text-xs divide-y divide-slate-200">
                       <thead className="bg-slate-50 text-slate-500 font-semibold">
                         <tr>
@@ -2289,6 +2333,7 @@ export default function AdminHubPage() {
                       </tbody>
                     </table>
                   </div>
+                  </>
                 );
               })()}
             </div>
@@ -3768,7 +3813,7 @@ export default function AdminHubPage() {
         </button>
         <button
           type="button"
-          onClick={() => window.dispatchEvent(new CustomEvent('aegis-open-mobile-drawer'))}
+          onClick={() => window.dispatchEvent(new Event('aegis-toggle-mobile-menu'))}
           className="flex flex-col items-center gap-0.5 px-3 py-1 text-slate-600 hover:text-blue-600"
         >
           <Shield className="w-4 h-4" />

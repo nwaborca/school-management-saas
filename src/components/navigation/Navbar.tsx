@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
@@ -39,6 +39,12 @@ export function Navbar() {
   const { schoolInfo, currentSchool, currentUser, isAuthenticated, logout, updateAdminPassword, classes = [], teachers = [] } = useApp();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [adminMenuOpen, setAdminMenuOpen] = useState(false);
+
+  useEffect(() => {
+    const toggleMenu = () => setMobileMenuOpen((prev) => !prev);
+    window.addEventListener('aegis-toggle-mobile-menu', toggleMenu);
+    return () => window.removeEventListener('aegis-toggle-mobile-menu', toggleMenu);
+  }, []);
 
   // Admin Self-Service Password Reset Modal State
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);

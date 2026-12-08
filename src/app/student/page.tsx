@@ -1995,7 +1995,7 @@ export default function StudentDashboardPage() {
         </button>
         <button
           type="button"
-          onClick={() => window.dispatchEvent(new CustomEvent('aegis-open-mobile-drawer'))}
+          onClick={() => window.dispatchEvent(new Event('aegis-toggle-mobile-menu'))}
           className="flex flex-col items-center gap-0.5 px-3 py-1 text-slate-600 hover:text-blue-600"
         >
           <ShieldCheck className="w-4 h-4" />

@@ -3147,7 +3147,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setCurrentSchool(updatedSchool);
     setSchools((prev) => prev.map((s) => (s.id === updatedSchool.id ? updatedSchool : s)));
 
-    void mutateTenantData({
+    const res = await mutateTenantData({
       action: 'update',
       table: 'schools',
       payload: {
@@ -3158,6 +3158,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       },
       filter: { id: updatedSchool.id },
     });
+
+    if (!res.success) {
+      return { success: false, error: res.message || 'Failed to save campus geofence to database.' };
+    }
 
     return { success: true };
   };

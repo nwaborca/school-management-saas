@@ -2054,6 +2054,8 @@ export default function AdminHubPage() {
                       if (res.success) {
                         setGeofenceSaveNotice('Campus Geofence & Resumption Cutoff saved successfully.');
                         setTimeout(() => setGeofenceSaveNotice(null), 4000);
+                      } else {
+                        alert(res.error || 'Failed to save Campus Geofence.');
                       }
                     }}
                     className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition cursor-pointer shadow-xs"

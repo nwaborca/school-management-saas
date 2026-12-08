@@ -19,6 +19,7 @@ export async function GET(req: NextRequest) {
     const examYear = searchParams.get('exam_year');
     const limit = Math.min(Number(searchParams.get('limit')) || 50, 100);
     const summaryOnly = searchParams.get('summary') === 'true';
+    const forceLive = searchParams.get('force_live') === 'true';
 
     if (summaryOnly) {
       const { data, error } = await supabase
@@ -52,11 +53,13 @@ export async function GET(req: NextRequest) {
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
     let questions = data || [];
+    let source: 'aloc_live' | 'vault_cache' = 'vault_cache';
+    let alocError: string | null = null;
 
-    // Optional external ALOC Station v1 Nigerian Past Questions API fallback when ALOC_API_KEY / ALOC_ACCESS_TOKEN is configured
+    // Trigger live ALOC Station v1 fetch whenever local count < 10 or force_live=true
     const apiKey = process.env.ALOC_API_KEY || process.env.ALOC_ACCESS_TOKEN;
     if (
-      questions.length === 0 &&
+      (questions.length < 10 || forceLive) &&
       apiKey &&
       subject &&
       subject !== 'ALL' &&
@@ -70,9 +73,19 @@ export async function GET(req: NextRequest) {
         };
         const examType = examTypeMap[examStandard || 'JAMB'] || 'jamb';
         const rawSubj = subject.trim().toLowerCase();
-        const subjectSlug = rawSubj.includes('english') ? 'english' : rawSubj;
+        const subjectSlug = rawSubj.includes('english')
+          ? rawSubj.includes('literature')
+            ? 'literature'
+            : 'english'
+          : rawSubj.includes('christian')
+          ? 'crk'
+          : rawSubj.includes('accounting')
+          ? 'accounting'
+          : rawSubj.includes('agricultural')
+          ? 'agriculture'
+          : rawSubj;
 
-        let alocUrl = `https://dev.aloc.com.ng/api/v1/questions?subject=${encodeURIComponent(subjectSlug)}&examType=${examType}&limit=15`;
+        let alocUrl = `https://dev.aloc.com.ng/api/v1/questions?subject=${encodeURIComponent(subjectSlug)}&examType=${examType}&limit=20`;
         if (examYear && examYear !== 'ALL' && examYear.toLowerCase() !== 'all') {
           alocUrl += `&year=${encodeURIComponent(examYear)}`;
         }
@@ -118,7 +131,6 @@ export async function GET(req: NextRequest) {
             .filter(Boolean);
 
           if (normalized.length > 0) {
-            // Auto-cache into platform_question_bank, deduplicating on question_text
             const texts = normalized.map((n: any) => n.question_text);
             const { data: existingRows } = await supabase
               .from('platform_question_bank')
@@ -131,18 +143,25 @@ export async function GET(req: NextRequest) {
               await supabase.from('platform_question_bank').insert(toInsert);
             }
 
-            questions = normalized.map((n: any, idx: number) => ({
-              id: `aloc-${Date.now()}-${idx}`,
-              ...n,
-            }));
+            const localTextSet = new Set(questions.map((q: any) => q.question_text));
+            const newForUi = normalized
+              .filter((n: any) => !localTextSet.has(n.question_text))
+              .map((n: any, idx: number) => ({
+                id: `aloc-${Date.now()}-${idx}`,
+                ...n,
+              }));
+            questions = [...questions, ...newForUi];
+            source = 'aloc_live';
           }
+        } else {
+          alocError = `ALOC HTTP ${alocRes.status}`;
         }
-      } catch {
-        // Silently ignore external ALOC errors
+      } catch (e: any) {
+        alocError = e?.message || 'ALOC fetch failed';
       }
     }
 
-    return NextResponse.json({ questions });
+    return NextResponse.json({ questions, source, aloc_error: alocError });
   } catch (err: any) {
     return NextResponse.json({ error: err?.message || 'Internal server error' }, { status: 500 });
   }

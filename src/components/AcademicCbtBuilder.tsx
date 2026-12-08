@@ -319,7 +319,7 @@ export function AcademicCbtBuilder() {
     await loadExams();
   };
 
-  const loadVault = useCallback(async () => {
+  const loadVault = useCallback(async (forceLive = false) => {
     setLoadingVault(true);
     try {
       const params = new URLSearchParams({
@@ -327,10 +327,16 @@ export function AcademicCbtBuilder() {
         subject: vaultSubject,
         limit: '50',
       });
+      if (forceLive) params.set('force_live', 'true');
       const res = await fetch(`/api/cbt/bank?${params.toString()}`);
       const data = await res.json();
       setVaultQuestions(data.questions || []);
       setSelectedVaultIds({});
+      if (forceLive && data.source === 'aloc_live') {
+        showToast(`Fetched live ${vaultStandard} questions from ALOC!`);
+      } else if (forceLive && data.aloc_error) {
+        showToast(`ALOC: ${data.aloc_error}`);
+      }
     } finally {
       setLoadingVault(false);
     }
@@ -704,13 +710,44 @@ export function AcademicCbtBuilder() {
                       <option key={std} value={std}>{std}</option>
                     ))}
                   </select>
-                  <input
-                    type="text"
-                    value={vaultSubject === 'ALL' ? '' : vaultSubject}
-                    onChange={(e) => setVaultSubject(e.target.value || 'ALL')}
-                    placeholder="Filter subject (e.g. Physics)"
-                    className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs"
-                  />
+                  <select
+                    value={vaultSubject}
+                    onChange={(e) => setVaultSubject(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold"
+                  >
+                    <option value="ALL">All Subjects</option>
+                    {[
+                      'Use of English',
+                      'Mathematics',
+                      'Physics',
+                      'Chemistry',
+                      'Biology',
+                      'Economics',
+                      'Government',
+                      'Literature in English',
+                      'Christian Religious Studies',
+                      'Commerce',
+                      'Financial Accounting',
+                      'Agricultural Science',
+                      'Basic Science',
+                      'Social Studies',
+                      'Quantitative Reasoning',
+                      'Verbal Reasoning',
+                    ].map((s) => (
+                      <option key={s} value={s}>{s}</option>
+                    ))}
+                  </select>
+                  {['JAMB', 'WAEC', 'NECO'].includes(vaultStandard) && vaultSubject !== 'ALL' && (
+                    <button
+                      type="button"
+                      disabled={loadingVault}
+                      onClick={() => loadVault(true)}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${loadingVault ? 'animate-spin' : ''}`} />
+                      <span>Fetch Live (ALOC)</span>
+                    </button>
+                  )}
                 </div>
                 <button
                   type="button"

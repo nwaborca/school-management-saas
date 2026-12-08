@@ -53,40 +53,88 @@ export async function GET(req: NextRequest) {
 
     let questions = data || [];
 
-    // Optional external ALOC Nigerian Past Questions API fallback when ALOC_ACCESS_TOKEN is configured
+    // Optional external ALOC Station v1 Nigerian Past Questions API fallback when ALOC_API_KEY / ALOC_ACCESS_TOKEN is configured
+    const apiKey = process.env.ALOC_API_KEY || process.env.ALOC_ACCESS_TOKEN;
     if (
       questions.length === 0 &&
-      process.env.ALOC_ACCESS_TOKEN &&
+      apiKey &&
       subject &&
+      subject !== 'ALL' &&
       ['WAEC', 'NECO', 'JAMB'].includes(examStandard || '')
     ) {
       try {
-        const alocType = examStandard === 'JAMB' ? 'utme' : examStandard?.toLowerCase();
-        const alocRes = await fetch(
-          `https://questions.aloc.com.ng/api/v2/q?subject=${encodeURIComponent(subject.toLowerCase())}&type=${alocType}`,
-          { headers: { AccessToken: process.env.ALOC_ACCESS_TOKEN } }
-        );
+        const examTypeMap: Record<string, string> = {
+          JAMB: 'jamb',
+          WAEC: 'waec',
+          NECO: 'neco',
+        };
+        const examType = examTypeMap[examStandard || 'JAMB'] || 'jamb';
+        const rawSubj = subject.trim().toLowerCase();
+        const subjectSlug = rawSubj.includes('english') ? 'english' : rawSubj;
+
+        let alocUrl = `https://dev.aloc.com.ng/api/v1/questions?subject=${encodeURIComponent(subjectSlug)}&examType=${examType}&limit=15`;
+        if (examYear && examYear !== 'ALL' && examYear.toLowerCase() !== 'all') {
+          alocUrl += `&year=${encodeURIComponent(examYear)}`;
+        }
+
+        const alocRes = await fetch(alocUrl, {
+          headers: { 'X-API-Key': apiKey },
+          cache: 'no-store',
+        });
+
         if (alocRes.ok) {
           const alocJson = await alocRes.json();
-          const item = alocJson?.data;
-          if (item && item.question) {
-            questions = [
-              {
-                id: `aloc-${item.id || Date.now()}`,
+          const rawItems = Array.isArray(alocJson?.data)
+            ? alocJson.data
+            : alocJson?.data
+            ? [alocJson.data]
+            : [];
+
+          const normalized = rawItems
+            .map((item: any) => {
+              const baseText = item.text || item.question || '';
+              const questionText =
+                item.hasPassage && item.section
+                  ? `${item.section}\n\n${baseText}`
+                  : baseText;
+              const opts = item.options || item.option || {};
+              const correct = String(item.correct_answer || item.answer || 'A').trim().charAt(0).toUpperCase();
+              if (!questionText || !opts.a || !opts.b || !opts.c || !opts.d) return null;
+              return {
                 exam_standard: examStandard,
-                subject,
-                exam_year: item.examyear || '2024',
-                topic: 'Past Question',
+                subject: subject.trim(),
+                exam_year: String(item.examyear || item.year || examYear || '2024'),
+                topic: item.topic || 'Past Question',
                 difficulty: 'medium',
-                question_text: item.question,
-                option_a: item.option?.a || '',
-                option_b: item.option?.b || '',
-                option_c: item.option?.c || '',
-                option_d: item.option?.d || '',
-                correct_option: String(item.answer || 'A').toUpperCase(),
-                explanation: item.solution || '',
-              },
-            ];
+                question_text: questionText,
+                option_a: String(opts.a),
+                option_b: String(opts.b),
+                option_c: String(opts.c),
+                option_d: String(opts.d),
+                correct_option: ['A', 'B', 'C', 'D'].includes(correct) ? correct : 'A',
+                explanation: item.explanation || item.solution || null,
+              };
+            })
+            .filter(Boolean);
+
+          if (normalized.length > 0) {
+            // Auto-cache into platform_question_bank, deduplicating on question_text
+            const texts = normalized.map((n: any) => n.question_text);
+            const { data: existingRows } = await supabase
+              .from('platform_question_bank')
+              .select('question_text')
+              .in('question_text', texts);
+            const existingSet = new Set((existingRows || []).map((r: any) => r.question_text));
+            const toInsert = normalized.filter((n: any) => !existingSet.has(n.question_text));
+
+            if (toInsert.length > 0) {
+              await supabase.from('platform_question_bank').insert(toInsert);
+            }
+
+            questions = normalized.map((n: any, idx: number) => ({
+              id: `aloc-${Date.now()}-${idx}`,
+              ...n,
+            }));
           }
         }
       } catch {

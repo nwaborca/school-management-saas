@@ -505,7 +505,15 @@ test.describe('Aegis Platform E2E & Stress Test Suite', () => {
       },
     });
     expect(enableStudentAttRes.status()).toBe(200);
-    await page.goto('/student');
+    await page.evaluate(() => localStorage.clear());
+    await page.context().clearCookies();
+    await page.goto('/login');
+    await page.getByRole('button', { name: 'Student / Parent', exact: true }).click();
+    await page.locator('input[placeholder="e.g. AEGIS-XXXX"]').fill(TEST_INVITE_CODE);
+    await page.locator('input[placeholder="e.g. STU-2026-841"]').fill('TEST-EY-001');
+    await page.locator('input[placeholder="••••"]').fill('1234');
+    await page.getByRole('button', { name: 'Sign In as Student / Parent' }).click();
+    await page.waitForURL(/(\/student|\/student-hub)/, { timeout: 15000 });
     await expect(page.getByRole('button', { name: /Clock In on Campus/i }).first()).toBeVisible({ timeout: 15000 });
 
     // 7f. Restore default modules (safe_pickup_gate ON, student_attendance OFF)

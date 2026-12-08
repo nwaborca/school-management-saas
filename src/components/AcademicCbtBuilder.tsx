@@ -367,8 +367,20 @@ export function AcademicCbtBuilder() {
     if (picked.length === 0) return;
     setSavingQuestions(true);
     try {
+      const examSubjects = selectedExam.subject.split(',').map((s) => s.trim()).filter(Boolean);
+      const resolveSubjectTag = (candidate?: string) => {
+        if (selectedExam.exam_mode !== 'multi_subject') {
+          return selectedExam.subject;
+        }
+        const raw = (candidate || '').trim();
+        if (raw) {
+          const matched = examSubjects.find((s) => s.toLowerCase() === raw.toLowerCase());
+          if (matched) return matched;
+        }
+        return raw || bulkSubjectTag || examSubjects[0] || selectedExam.subject;
+      };
       const payload = picked.map((q) => ({
-        subject: bulkSubjectTag || q.subject || selectedExam.subject,
+        subject: resolveSubjectTag(vaultSubject !== 'ALL' ? vaultSubject : q.subject),
         question_text: q.question_text,
         option_a: q.option_a,
         option_b: q.option_b,
@@ -414,6 +426,11 @@ export function AcademicCbtBuilder() {
         }),
       });
       const data = await res.json();
+      if (!res.ok) {
+        setAiGenerated([]);
+        showToast(data.error || 'Failed to generate AI questions.');
+        return;
+      }
       setAiGenerated(data.questions || []);
     } finally {
       setGeneratingAi(false);
@@ -424,8 +441,17 @@ export function AcademicCbtBuilder() {
     if (!schoolId || !selectedExam || aiGenerated.length === 0) return;
     setSavingQuestions(true);
     try {
+      const examSubjects = selectedExam.subject.split(',').map((s) => s.trim()).filter(Boolean);
+      const resolvedAiSubject =
+        selectedExam.exam_mode !== 'multi_subject'
+          ? selectedExam.subject
+          : examSubjects.find((s) => s.toLowerCase() === aiSubject.trim().toLowerCase()) ||
+            aiSubject ||
+            bulkSubjectTag ||
+            examSubjects[0] ||
+            selectedExam.subject;
       const payload = aiGenerated.map((q) => ({
-        subject: bulkSubjectTag || aiSubject,
+        subject: resolvedAiSubject,
         question_text: q.question_text,
         option_a: q.option_a,
         option_b: q.option_b,

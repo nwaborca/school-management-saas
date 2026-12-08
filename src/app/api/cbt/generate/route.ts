@@ -12,11 +12,21 @@ export async function POST(req: NextRequest) {
 Return ONLY a valid JSON array of objects, each with keys:
 "question_text", "option_a", "option_b", "option_c", "option_d", "correct_option" ("A"|"B"|"C"|"D"), "explanation".`;
 
-    // 1. Try Gemini API if configured
+    if (!process.env.GEMINI_API_KEY && !process.env.OPENAI_API_KEY) {
+      return NextResponse.json(
+        {
+          error:
+            'AI Generator requires GEMINI_API_KEY in Vercel Environment Variables. Add your Google AI Studio key and redeploy.',
+        },
+        { status: 400 }
+      );
+    }
+
+    // 1. Try Gemini API (gemini-4-hydrogen) if configured
     if (process.env.GEMINI_API_KEY) {
       try {
         const res = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${process.env.GEMINI_API_KEY}`,
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent?key=${process.env.GEMINI_API_KEY}`,
           {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -68,18 +78,10 @@ Return ONLY a valid JSON array of objects, each with keys:
       } catch {}
     }
 
-    // 3. Clean syllabus-templated fallback when no AI key is configured
-    const fallback = Array.from({ length: count }).map((_, i) => ({
-      question_text: `[${examStandard} ${subject}] Sample ${topic} question #${i + 1}: Which principle best applies to ${topic}?`,
-      option_a: `Primary ${topic} principle`,
-      option_b: `Secondary ${topic} law`,
-      option_c: `Inverse ${topic} theorem`,
-      option_d: `None of the above`,
-      correct_option: 'A',
-      explanation: `Configure GEMINI_API_KEY or OPENAI_API_KEY in .env.local for live AI-generated ${examStandard} questions.`,
-    }));
-
-    return NextResponse.json({ questions: fallback, source: 'template' });
+    return NextResponse.json(
+      { error: 'AI question generation failed. Verify GEMINI_API_KEY is valid and try again.' },
+      { status: 502 }
+    );
   } catch (err: any) {
     return NextResponse.json({ error: err?.message || 'Internal server error' }, { status: 500 });
   }

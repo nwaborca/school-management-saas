@@ -153,6 +153,7 @@ export function AcademicCbtBuilder() {
   const [vaultQuestions, setVaultQuestions] = useState<any[]>([]);
   const [selectedVaultIds, setSelectedVaultIds] = useState<Record<string, boolean>>({});
   const [loadingVault, setLoadingVault] = useState(false);
+  const [vaultStatus, setVaultStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   // AI Generator State
   const [aiStandard, setAiStandard] = useState('WAEC');
@@ -327,6 +328,7 @@ export function AcademicCbtBuilder() {
 
   const loadVault = useCallback(async (forceLive = false) => {
     setLoadingVault(true);
+    if (forceLive) setVaultStatus(null);
     try {
       const params = new URLSearchParams({
         exam_standard: vaultStandard,
@@ -338,10 +340,15 @@ export function AcademicCbtBuilder() {
       const data = await res.json();
       setVaultQuestions(data.questions || []);
       setSelectedVaultIds({});
-      if (forceLive && data.source === 'aloc_live') {
-        showToast(`Fetched live ${vaultStandard} questions from ALOC!`);
-      } else if (forceLive && data.aloc_error) {
-        showToast(`ALOC: ${data.aloc_error}`);
+      if (data.source === 'aloc_live') {
+        const msg = `Fetched ${(data.questions || []).length} live ${vaultStandard} questions from ALOC.`;
+        setVaultStatus({ type: 'success', message: msg });
+        if (forceLive) showToast(msg);
+      } else if (data.aloc_error) {
+        setVaultStatus({ type: 'error', message: data.aloc_error });
+        if (forceLive) showToast(`ALOC: ${data.aloc_error}`);
+      } else if (forceLive) {
+        setVaultStatus({ type: 'success', message: `Loaded ${(data.questions || []).length} cached vault questions.` });
       }
     } finally {
       setLoadingVault(false);
@@ -718,7 +725,17 @@ export function AcademicCbtBuilder() {
                   </select>
                   <select
                     value={vaultSubject}
-                    onChange={(e) => setVaultSubject(e.target.value)}
+                    onChange={(e) => {
+                      const nextSubj = e.target.value;
+                      setVaultSubject(nextSubj);
+                      if (nextSubj !== 'ALL' && selectedExam) {
+                        const examSubjects = selectedExam.subject.split(',').map((s) => s.trim()).filter(Boolean);
+                        const match = examSubjects.find(
+                          (s) => s.toLowerCase() === nextSubj.toLowerCase() || nextSubj.toLowerCase().includes(s.toLowerCase()) || s.toLowerCase().includes(nextSubj.toLowerCase())
+                        );
+                        if (match) setBulkSubjectTag(match);
+                      }
+                    }}
                     className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold"
                   >
                     <option value="ALL">All Subjects</option>
@@ -764,6 +781,18 @@ export function AcademicCbtBuilder() {
                   Import Selected ({Object.values(selectedVaultIds).filter(Boolean).length})
                 </button>
               </div>
+
+              {vaultStatus && (
+                <div
+                  className={`p-2.5 rounded-lg text-xs font-semibold border ${
+                    vaultStatus.type === 'success'
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                      : 'bg-amber-50 border-amber-200 text-amber-800'
+                  }`}
+                >
+                  {vaultStatus.message}
+                </div>
+              )}
 
               {loadingVault ? (
                 <p className="text-xs text-slate-500 py-4 text-center">Loading Past Question Vault...</p>

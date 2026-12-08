@@ -56,79 +56,115 @@ export async function GET(req: NextRequest) {
     let source: 'aloc_live' | 'vault_cache' = 'vault_cache';
     let alocError: string | null = null;
 
-    // Trigger live ALOC Station v1 fetch whenever local count < 10 or force_live=true
+    // Trigger live ALOC Station v1 / v2 fetch whenever local count < 10 or force_live=true
     const apiKey = process.env.ALOC_API_KEY || process.env.ALOC_ACCESS_TOKEN;
     if (
       (questions.length < 10 || forceLive) &&
-      apiKey &&
       subject &&
       subject !== 'ALL' &&
       ['WAEC', 'NECO', 'JAMB'].includes(examStandard || '')
     ) {
-      try {
-        const examTypeMap: Record<string, string> = {
-          JAMB: 'jamb',
-          WAEC: 'waec',
-          NECO: 'neco',
-        };
-        const examType = examTypeMap[examStandard || 'JAMB'] || 'jamb';
-        const rawSubj = subject.trim().toLowerCase();
-        const subjectSlug = rawSubj.includes('english')
-          ? rawSubj.includes('literature')
-            ? 'literature'
-            : 'english'
-          : rawSubj.includes('christian')
-          ? 'crk'
-          : rawSubj.includes('accounting')
-          ? 'accounting'
-          : rawSubj.includes('agricultural')
-          ? 'agriculture'
-          : rawSubj;
+      if (!apiKey) {
+        alocError = 'ALOC_API_KEY is not set in server environment variables. Add it in Vercel Settings -> Environment Variables and redeploy.';
+      } else {
+        try {
+          const examTypeMap: Record<string, string> = {
+            JAMB: 'jamb',
+            WAEC: 'waec',
+            NECO: 'neco',
+          };
+          const examType = examTypeMap[examStandard || 'JAMB'] || 'jamb';
+          const rawSubj = subject.trim().toLowerCase();
+          const subjectSlug = rawSubj.includes('english')
+            ? rawSubj.includes('literature')
+              ? 'literature'
+              : 'english'
+            : rawSubj.includes('christian')
+            ? 'crk'
+            : rawSubj.includes('accounting')
+            ? 'accounting'
+            : rawSubj.includes('agricultural')
+            ? 'agriculture'
+            : rawSubj;
 
-        let alocUrl = `https://dev.aloc.com.ng/api/v1/questions?subject=${encodeURIComponent(subjectSlug)}&examType=${examType}&limit=20`;
-        if (examYear && examYear !== 'ALL' && examYear.toLowerCase() !== 'all') {
-          alocUrl += `&year=${encodeURIComponent(examYear)}`;
-        }
+          const normalizeAlocItems = (rawItems: any[]) =>
+            rawItems
+              .map((item: any) => {
+                const baseText = item.text || item.question || '';
+                const questionText =
+                  item.hasPassage && item.section
+                    ? `${item.section}\n\n${baseText}`
+                    : baseText;
+                const opts = item.options || item.option || {};
+                const correct = String(item.correct_answer || item.answer || 'A').trim().charAt(0).toUpperCase();
+                if (!questionText || !opts.a || !opts.b || !opts.c || !opts.d) return null;
+                return {
+                  exam_standard: examStandard,
+                  subject: subject.trim(),
+                  exam_year: String(item.examyear || item.year || examYear || '2024'),
+                  topic: item.topic || 'Past Question',
+                  difficulty: 'medium',
+                  question_text: questionText,
+                  option_a: String(opts.a),
+                  option_b: String(opts.b),
+                  option_c: String(opts.c),
+                  option_d: String(opts.d),
+                  correct_option: ['A', 'B', 'C', 'D'].includes(correct) ? correct : 'A',
+                  explanation: item.explanation || item.solution || null,
+                };
+              })
+              .filter(Boolean);
 
-        const alocRes = await fetch(alocUrl, {
-          headers: { 'X-API-Key': apiKey },
-          cache: 'no-store',
-        });
+          // 1. Try ALOC Station v1
+          let v1Url = `https://dev.aloc.com.ng/api/v1/questions?subject=${encodeURIComponent(subjectSlug)}&examType=${examType}&limit=20`;
+          if (examYear && examYear !== 'ALL' && examYear.toLowerCase() !== 'all') {
+            v1Url += `&year=${encodeURIComponent(examYear)}`;
+          }
 
-        if (alocRes.ok) {
-          const alocJson = await alocRes.json();
-          const rawItems = Array.isArray(alocJson?.data)
-            ? alocJson.data
-            : alocJson?.data
-            ? [alocJson.data]
-            : [];
+          let normalized: any[] = [];
+          let v1ErrMsg = '';
+          try {
+            const v1Res = await fetch(v1Url, {
+              headers: { 'X-API-Key': apiKey, Accept: 'application/json' },
+              cache: 'no-store',
+            });
+            if (v1Res.ok) {
+              const v1Json = await v1Res.json();
+              const rawItems = Array.isArray(v1Json?.data) ? v1Json.data : v1Json?.data ? [v1Json.data] : [];
+              normalized = normalizeAlocItems(rawItems);
+              if (normalized.length === 0) v1ErrMsg = 'v1 returned 0 items';
+            } else {
+              const snippet = (await v1Res.text()).slice(0, 140);
+              v1ErrMsg = `v1 HTTP ${v1Res.status}: ${snippet}`;
+            }
+          } catch (e: any) {
+            v1ErrMsg = `v1 error: ${e?.message || 'network error'}`;
+          }
 
-          const normalized = rawItems
-            .map((item: any) => {
-              const baseText = item.text || item.question || '';
-              const questionText =
-                item.hasPassage && item.section
-                  ? `${item.section}\n\n${baseText}`
-                  : baseText;
-              const opts = item.options || item.option || {};
-              const correct = String(item.correct_answer || item.answer || 'A').trim().charAt(0).toUpperCase();
-              if (!questionText || !opts.a || !opts.b || !opts.c || !opts.d) return null;
-              return {
-                exam_standard: examStandard,
-                subject: subject.trim(),
-                exam_year: String(item.examyear || item.year || examYear || '2024'),
-                topic: item.topic || 'Past Question',
-                difficulty: 'medium',
-                question_text: questionText,
-                option_a: String(opts.a),
-                option_b: String(opts.b),
-                option_c: String(opts.c),
-                option_d: String(opts.d),
-                correct_option: ['A', 'B', 'C', 'D'].includes(correct) ? correct : 'A',
-                explanation: item.explanation || item.solution || null,
-              };
-            })
-            .filter(Boolean);
+          // 2. Fallback to ALOC v2 if v1 failed or returned 0 items
+          if (normalized.length === 0) {
+            const v2Type = examStandard === 'JAMB' ? 'utme' : examType;
+            const v2Url = `https://questions.aloc.com.ng/api/v2/m?subject=${encodeURIComponent(subjectSlug)}&type=${v2Type}`;
+            try {
+              const v2Res = await fetch(v2Url, {
+                headers: { AccessToken: apiKey, Accept: 'application/json' },
+                cache: 'no-store',
+              });
+              if (v2Res.ok) {
+                const v2Json = await v2Res.json();
+                const rawItems = Array.isArray(v2Json?.data) ? v2Json.data : v2Json?.data ? [v2Json.data] : [];
+                normalized = normalizeAlocItems(rawItems);
+                if (normalized.length === 0) {
+                  alocError = `${v1ErrMsg}; v2 returned 0 items`;
+                }
+              } else {
+                const snippet = (await v2Res.text()).slice(0, 140);
+                alocError = `${v1ErrMsg}; v2 HTTP ${v2Res.status}: ${snippet}`;
+              }
+            } catch (e: any) {
+              alocError = `${v1ErrMsg}; v2 error: ${e?.message || 'network error'}`;
+            }
+          }
 
           if (normalized.length > 0) {
             const texts = normalized.map((n: any) => n.question_text);
@@ -152,12 +188,11 @@ export async function GET(req: NextRequest) {
               }));
             questions = [...questions, ...newForUi];
             source = 'aloc_live';
+            alocError = null;
           }
-        } else {
-          alocError = `ALOC HTTP ${alocRes.status}`;
+        } catch (e: any) {
+          alocError = e?.message || 'ALOC fetch failed';
         }
-      } catch (e: any) {
-        alocError = e?.message || 'ALOC fetch failed';
       }
     }
 

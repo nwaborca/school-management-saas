@@ -4,13 +4,15 @@ import React, { useState, useMemo } from 'react';
 import { useApp } from '@/context/AppContext';
 import { calculateHaversineDistance } from '@/lib/geofence';
 import { getLagosDateTime, isAutoClosedAt4PM } from '@/lib/autoClockout';
-import { MapPin, Clock, CheckCircle2, AlertTriangle, LogOut, QrCode } from 'lucide-react';
+import { MapPin, Clock, CheckCircle2, AlertTriangle, LogOut, QrCode, X } from 'lucide-react';
+import { Scanner } from '@yudiel/react-qr-scanner';
 
 export function StudentCampusAttendanceCard({ studentId }: { studentId: string }) {
   const { currentSchool, studentAttendance, clockInStudent, clockOutStudent } = useApp();
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [showQrScanner, setShowQrScanner] = useState(false);
 
   const { dateStr: lagosToday } = getLagosDateTime();
 
@@ -61,8 +63,9 @@ export function StudentCampusAttendanceCard({ studentId }: { studentId: string }
           );
 
           if (distance > radius) {
+            const acc = Math.round(pos.coords.accuracy || 0);
             setErrorMsg(
-              `Outside Campus Geofence: You are ${Math.round(distance)}m away (allowed radius: ${radius}m). Move closer to campus to clock in.`
+              `Outside Campus Geofence: You are ${Math.round(distance)}m away (GPS accuracy ±${acc}m, allowed radius: ${radius}m). Move closer to campus to clock in.`
             );
             setLoading(false);
             return;
@@ -90,7 +93,7 @@ export function StudentCampusAttendanceCard({ studentId }: { studentId: string }
         setErrorMsg(`Location access denied: ${geoErr.message}`);
         setLoading(false);
       },
-      { enableHighAccuracy: true, timeout: 10000 }
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }
     );
   };
 
@@ -178,7 +181,10 @@ export function StudentCampusAttendanceCard({ studentId }: { studentId: string }
                 </button>
                 <button
                   type="button"
-                  onClick={handleClockIn}
+                  onClick={() => {
+                    setErrorMsg(null);
+                    setShowQrScanner(true);
+                  }}
                   disabled={loading}
                   className="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-[#011B33] border border-slate-200 text-xs font-bold flex items-center gap-2 transition cursor-pointer disabled:opacity-50"
                 >
@@ -246,6 +252,56 @@ export function StudentCampusAttendanceCard({ studentId }: { studentId: string }
           </div>
         )}
       </div>
+
+      {/* Live Camera QR Scanner Modal */}
+      {showQrScanner && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl max-w-sm w-full p-5 shadow-xl space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <QrCode className="w-5 h-5 text-[#2563EB]" />
+                <h3 className="text-sm font-extrabold text-[#011B33]">Scan Campus QR Code</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowQrScanner(false)}
+                className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-500">
+              Point your camera at the printed Campus Check-In/Out QR Poster.
+            </p>
+            <div className="rounded-xl overflow-hidden border border-slate-200 bg-black aspect-square">
+              <Scanner
+                onScan={(detected) => {
+                  const raw = detected?.[0]?.rawValue || '';
+                  if (!raw) return;
+                  if (
+                    raw.startsWith('AEGIS_ATTENDANCE:') &&
+                    (!currentSchool?.id || raw.includes(currentSchool.id) || (currentSchool.invite_code && raw.includes(currentSchool.invite_code)))
+                  ) {
+                    setShowQrScanner(false);
+                    if (!todayRecord) {
+                      handleClockIn();
+                    } else if (!todayRecord.clock_out_time) {
+                      void handleClockOut();
+                    }
+                  } else {
+                    setShowQrScanner(false);
+                    setErrorMsg('Invalid campus QR code for this school.');
+                  }
+                }}
+                onError={(err: any) => {
+                  setShowQrScanner(false);
+                  setErrorMsg(err?.message || 'Camera permission denied or unavailable.');
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

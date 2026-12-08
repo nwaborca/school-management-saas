@@ -7,6 +7,7 @@ export const DEFAULT_ENABLED_MODULES: EnabledModules = {
   staff_qr_attendance: true,
   safe_pickup_gate: true,
   student_attendance: false,
+  cbt_exams: false,
 };
 
 export interface ModuleMetadata {
@@ -46,6 +47,11 @@ export const MODULE_METADATA: ModuleMetadata[] = [
     label: 'Student Geofenced Clock-In/Out (Tutorials)',
     description: 'GPS-geofenced student attendance clock-in/out for tutorial centers & academies',
   },
+  {
+    key: 'cbt_exams',
+    label: 'CBT Exam Engine',
+    description: 'Computer-Based Testing (CA1/CA2/Exam, JAMB UTME, WAEC, Common Entrance) with gradebook sync',
+  },
 ];
 
 export interface TierPreset {
@@ -67,6 +73,7 @@ export const TIER_PRESETS: Record<Exclude<PlanTier, 'CUSTOM'>, TierPreset> = {
       staff_qr_attendance: false,
       safe_pickup_gate: false,
       student_attendance: false,
+      cbt_exams: false,
     },
   },
   OPERATIONS: {
@@ -80,6 +87,7 @@ export const TIER_PRESETS: Record<Exclude<PlanTier, 'CUSTOM'>, TierPreset> = {
       staff_qr_attendance: true,
       safe_pickup_gate: false,
       student_attendance: false,
+      cbt_exams: false,
     },
   },
   SHIELD: {
@@ -93,6 +101,7 @@ export const TIER_PRESETS: Record<Exclude<PlanTier, 'CUSTOM'>, TierPreset> = {
       staff_qr_attendance: true,
       safe_pickup_gate: true,
       student_attendance: false,
+      cbt_exams: false,
     },
   },
 };
@@ -105,6 +114,7 @@ export function normalizeEnabledModules(raw?: Partial<EnabledModules> | null): E
     staff_qr_attendance: raw?.staff_qr_attendance ?? true,
     safe_pickup_gate: raw?.safe_pickup_gate ?? true,
     student_attendance: raw?.student_attendance ?? false,
+    cbt_exams: raw?.cbt_exams ?? false,
   };
 }
 

@@ -1,0 +1,497 @@
+'use client';
+
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useApp } from '@/context/AppContext';
+import {
+  BookOpen,
+  Clock,
+  CheckCircle2,
+  AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
+  Grid,
+  Award,
+  ArrowLeft,
+} from 'lucide-react';
+
+interface StudentCbtHallProps {
+  studentId: string;
+  classLevel: string;
+}
+
+export function StudentCbtHall({ studentId, classLevel }: StudentCbtHallProps) {
+  const { currentSchool } = useApp();
+  const schoolId = currentSchool?.id;
+
+  const [exams, setExams] = useState<any[]>([]);
+  const [attemptsByExam, setAttemptsByExam] = useState<Record<string, any>>({});
+  const [loading, setLoading] = useState(false);
+
+  // Active exam state
+  const [activeExam, setActiveExam] = useState<any | null>(null);
+  const [activeAttempt, setActiveAttempt] = useState<any | null>(null);
+  const [questions, setQuestions] = useState<any[]>([]);
+  const [answers, setAnswers] = useState<Record<string, 'A' | 'B' | 'C' | 'D'>>({});
+  const [currentIdx, setCurrentIdx] = useState(0);
+  const [activeSubject, setActiveSubject] = useState<string>('ALL');
+  const [secondsLeft, setSecondsLeft] = useState<number>(0);
+  const [tabSwitches, setTabSwitches] = useState(0);
+  const [showGrid, setShowGrid] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [reviewMode, setReviewMode] = useState(false);
+
+  const loadLobby = useCallback(async () => {
+    if (!schoolId || !studentId) return;
+    setLoading(true);
+    try {
+      const [exRes, attRes] = await Promise.all([
+        fetch(`/api/cbt?action=exams&schoolId=${encodeURIComponent(schoolId)}&status=published`),
+        fetch(`/api/cbt?action=attempts&schoolId=${encodeURIComponent(schoolId)}&studentId=${encodeURIComponent(studentId)}`),
+      ]);
+      const exData = await exRes.json();
+      const attData = await attRes.json();
+
+      const matchingExams = (exData.exams || []).filter(
+        (e: any) => !classLevel || e.class_level === classLevel
+      );
+      setExams(matchingExams);
+
+      const attMap: Record<string, any> = {};
+      (attData.attempts || []).forEach((a: any) => {
+        attMap[a.exam_id] = a;
+      });
+      setAttemptsByExam(attMap);
+    } finally {
+      setLoading(false);
+    }
+  }, [schoolId, studentId, classLevel]);
+
+  useEffect(() => {
+    loadLobby();
+  }, [loadLobby]);
+
+  const storageKey = activeExam ? `aegis_cbt_${activeExam.id}_${studentId}` : '';
+
+  const handleStartOrResume = async (exam: any) => {
+    if (!schoolId || !studentId) return;
+
+    const qRes = await fetch(
+      `/api/cbt?action=questions&schoolId=${encodeURIComponent(schoolId)}&examId=${encodeURIComponent(exam.id)}`
+    );
+    const qData = await qRes.json();
+    const qs = qData.questions || [];
+    setQuestions(qs);
+
+    const existing = attemptsByExam[exam.id];
+    if (existing && (existing.status === 'submitted' || existing.status === 'timed_out')) {
+      setActiveExam(exam);
+      setActiveAttempt(existing);
+      setAnswers(existing.answers || {});
+      setReviewMode(true);
+      return;
+    }
+
+    const startRes = await fetch('/api/cbt', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'start_attempt',
+        schoolId,
+        examId: exam.id,
+        studentId,
+        totalMarks: exam.total_marks,
+      }),
+    });
+    const startData = await startRes.json();
+    const attempt = startData.attempt;
+
+    // Restore from localStorage if available
+    let savedAnswers: Record<string, 'A' | 'B' | 'C' | 'D'> = attempt?.answers || {};
+    try {
+      const local = localStorage.getItem(`aegis_cbt_${exam.id}_${studentId}`);
+      if (local) {
+        const parsed = JSON.parse(local);
+        if (parsed && typeof parsed === 'object') savedAnswers = { ...savedAnswers, ...parsed };
+      }
+    } catch {}
+
+    const elapsedSec = attempt?.started_at
+      ? Math.floor((Date.now() - new Date(attempt.started_at).getTime()) / 1000)
+      : 0;
+    const remaining = Math.max(0, exam.duration_minutes * 60 - elapsedSec);
+
+    setActiveExam(exam);
+    setActiveAttempt(attempt);
+    setAnswers(savedAnswers);
+    setTabSwitches(attempt?.tab_switches || 0);
+    setSecondsLeft(remaining);
+    setCurrentIdx(0);
+    setActiveSubject(exam.exam_mode === 'multi_subject' ? (exam.subject.split(',')[0]?.trim() || 'ALL') : 'ALL');
+    setReviewMode(false);
+  };
+
+  const handleSubmitExam = useCallback(
+    async (timedOut = false) => {
+      if (!schoolId || !activeExam || !activeAttempt || submitting) return;
+      setSubmitting(true);
+      try {
+        const res = await fetch('/api/cbt', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'submit_attempt',
+            schoolId,
+            examId: activeExam.id,
+            attemptId: activeAttempt.id,
+            answers,
+            tabSwitches,
+            timedOut,
+          }),
+        });
+        const data = await res.json();
+        if (data.attempt) {
+          try {
+            localStorage.removeItem(storageKey);
+          } catch {}
+          setActiveAttempt(data.attempt);
+          setReviewMode(true);
+          await loadLobby();
+        }
+      } finally {
+        setSubmitting(false);
+      }
+    },
+    [schoolId, activeExam, activeAttempt, answers, tabSwitches, submitting, storageKey, loadLobby]
+  );
+
+  // Countdown timer
+  useEffect(() => {
+    if (!activeExam || reviewMode) return;
+    if (secondsLeft <= 0) {
+      handleSubmitExam(true);
+      return;
+    }
+    const timer = setInterval(() => {
+      setSecondsLeft((prev) => prev - 1);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [activeExam, reviewMode, secondsLeft, handleSubmitExam]);
+
+  // Tab-switch listener
+  useEffect(() => {
+    if (!activeExam || reviewMode) return;
+    const onVisibility = () => {
+      if (document.hidden) {
+        setTabSwitches((prev) => prev + 1);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [activeExam, reviewMode]);
+
+  const handleSelectOption = (questionId: string, option: 'A' | 'B' | 'C' | 'D') => {
+    const next = { ...answers, [questionId]: option };
+    setAnswers(next);
+    if (storageKey) {
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(next));
+      } catch {}
+    }
+  };
+
+  const visibleQuestions = useMemo(() => {
+    if (activeSubject === 'ALL') return questions;
+    return questions.filter((q) => q.subject === activeSubject);
+  }, [questions, activeSubject]);
+
+  const currentQ = visibleQuestions[currentIdx] || questions[0];
+
+  const formatTime = (sec: number) => {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  };
+
+  // Review / Result Screen
+  if (activeExam && reviewMode && activeAttempt) {
+    const pct = activeAttempt.total_marks > 0 ? Math.round((activeAttempt.score / activeAttempt.total_marks) * 100) : 0;
+    const subjectScores = activeAttempt.subject_scores || {};
+
+    return (
+      <div className="space-y-4">
+        <button
+          type="button"
+          onClick={() => {
+            setActiveExam(null);
+            setActiveAttempt(null);
+            setReviewMode(false);
+          }}
+          className="text-xs font-semibold text-slate-600 hover:text-slate-900 flex items-center gap-1 cursor-pointer"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>Back to CBT Lobby</span>
+        </button>
+
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 text-center space-y-3 shadow-xs">
+          <div className="w-12 h-12 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto">
+            <Award className="w-6 h-6" />
+          </div>
+          <h2 className="text-base font-bold text-slate-900">{activeExam.title}</h2>
+          <p className="text-3xl font-extrabold text-blue-700 tabular-nums">
+            {activeAttempt.score} / {activeAttempt.total_marks} <span className="text-base text-slate-500">({pct}%)</span>
+          </p>
+
+          {Object.keys(subjectScores).length > 1 && (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2">
+              {Object.entries(subjectScores).map(([subj, val]: [string, any]) => (
+                <div key={subj} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                  <p className="text-[11px] font-semibold text-slate-500 truncate">{subj}</p>
+                  <p className="text-sm font-bold text-slate-900 tabular-nums">
+                    {val.score} / {val.total}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {activeExam.show_review_after_submit && (
+          <div className="space-y-2.5">
+            {questions.map((q, i) => {
+              const chosen = answers[q.id];
+              const isCorrect = chosen === q.correct_option;
+              return (
+                <div key={q.id} className="p-4 rounded-xl bg-white border border-slate-200 space-y-1.5">
+                  <p className="text-xs font-bold text-slate-900">
+                    {i + 1}. {q.question_text}
+                  </p>
+                  <p className={`text-xs font-semibold ${isCorrect ? 'text-emerald-700' : 'text-rose-600'}`}>
+                    Your Answer: {chosen || 'Skipped'} • Correct: {q.correct_option}
+                  </p>
+                  {q.explanation && <p className="text-[11px] text-slate-500">{q.explanation}</p>}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // Active Exam Hall
+  if (activeExam && currentQ) {
+    const subjectsList = activeExam.exam_mode === 'multi_subject'
+      ? activeExam.subject.split(',').map((s: string) => s.trim()).filter(Boolean)
+      : [];
+
+    return (
+      <div className="space-y-4">
+        {/* Sticky Top Bar */}
+        <div className="sticky top-16 z-30 bg-white/95 backdrop-blur border border-slate-200 rounded-xl p-3 shadow-sm flex items-center justify-between gap-2">
+          <div className="flex items-center gap-3">
+            <span
+              className={`px-2.5 py-1 rounded-lg font-mono text-xs font-bold flex items-center gap-1 ${
+                secondsLeft <= 120 ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-slate-100 text-slate-800'
+              }`}
+            >
+              <Clock className="w-3.5 h-3.5" />
+              {formatTime(secondsLeft)}
+            </span>
+            {tabSwitches > 0 && (
+              <span className="px-2 py-1 rounded-lg bg-amber-50 text-amber-700 text-[10px] font-bold flex items-center gap-1">
+                <AlertTriangle className="w-3 h-3" />
+                {tabSwitches} tab switch
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={() => handleSubmitExam(false)}
+            className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+          >
+            {submitting ? 'Submitting...' : 'Submit Exam'}
+          </button>
+        </div>
+
+        {/* Multi-Subject Switcher Pills */}
+        {subjectsList.length > 0 && (
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+            {subjectsList.map((subj: string) => (
+              <button
+                key={subj}
+                type="button"
+                onClick={() => {
+                  setActiveSubject(subj);
+                  setCurrentIdx(0);
+                }}
+                className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap cursor-pointer ${
+                  activeSubject === subj ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-700'
+                }`}
+              >
+                {subj}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Question Card */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 space-y-4 shadow-xs">
+          <div className="flex items-center justify-between text-xs text-slate-500">
+            <span className="font-bold text-slate-700">
+              Question {currentIdx + 1} of {visibleQuestions.length}
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowGrid((prev) => !prev)}
+              className="flex items-center gap-1 text-blue-600 font-semibold cursor-pointer"
+            >
+              <Grid className="w-3.5 h-3.5" />
+              <span>{showGrid ? 'Hide Grid' : 'Question Grid'}</span>
+            </button>
+          </div>
+
+          {showGrid && (
+            <div className="grid grid-cols-8 sm:grid-cols-12 gap-1.5 p-3 rounded-xl bg-slate-50 border border-slate-200">
+              {visibleQuestions.map((q, idx) => (
+                <button
+                  key={q.id}
+                  type="button"
+                  onClick={() => setCurrentIdx(idx)}
+                  className={`h-8 rounded-lg text-xs font-bold cursor-pointer ${
+                    idx === currentIdx
+                      ? 'bg-blue-600 text-white'
+                      : answers[q.id]
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : 'bg-white border border-slate-200 text-slate-600'
+                  }`}
+                >
+                  {idx + 1}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <p className="text-sm sm:text-base font-semibold text-slate-900 leading-relaxed">
+            {currentQ.question_text}
+          </p>
+
+          <div className="space-y-2.5">
+            {(['A', 'B', 'C', 'D'] as const).map((opt) => {
+              const text = currentQ[`option_${opt.toLowerCase()}`];
+              const selected = answers[currentQ.id] === opt;
+              return (
+                <button
+                  key={opt}
+                  type="button"
+                  onClick={() => handleSelectOption(currentQ.id, opt)}
+                  className={`w-full text-left p-3.5 rounded-xl border text-xs sm:text-sm font-medium flex items-center gap-3 transition cursor-pointer ${
+                    selected
+                      ? 'bg-blue-50 border-blue-600 text-blue-900 font-semibold'
+                      : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-800'
+                  }`}
+                >
+                  <span
+                    className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
+                      selected ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-700'
+                    }`}
+                  >
+                    {opt}
+                  </span>
+                  <span>{text}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center justify-between pt-2">
+            <button
+              type="button"
+              disabled={currentIdx === 0}
+              onClick={() => setCurrentIdx((i) => Math.max(0, i - 1))}
+              className="px-4 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-xs font-bold text-slate-700 flex items-center gap-1 cursor-pointer"
+            >
+              <ChevronLeft className="w-4 h-4" />
+              <span>Previous</span>
+            </button>
+            <button
+              type="button"
+              disabled={currentIdx >= visibleQuestions.length - 1}
+              onClick={() => setCurrentIdx((i) => Math.min(visibleQuestions.length - 1, i + 1))}
+              className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-xs font-bold text-white flex items-center gap-1 cursor-pointer"
+            >
+              <span>Next</span>
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Exam Lobby
+  return (
+    <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-4">
+      <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+        <div>
+          <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+            <BookOpen className="w-4 h-4 text-blue-600" />
+            <span>CBT Exam Hall</span>
+          </h2>
+          <p className="text-xs text-slate-500 mt-0.5">Published exams and mocks for {classLevel || 'your class'}</p>
+        </div>
+      </div>
+
+      {loading ? (
+        <p className="text-xs text-slate-500 py-6 text-center">Loading available exams...</p>
+      ) : exams.length === 0 ? (
+        <div className="p-8 text-center bg-slate-50 rounded-xl border border-slate-200">
+          <BookOpen className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+          <p className="text-xs font-semibold text-slate-600">No published CBT exams available for your class right now.</p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {exams.map((ex) => {
+            const att = attemptsByExam[ex.id];
+            const isCompleted = att && (att.status === 'submitted' || att.status === 'timed_out');
+            return (
+              <div key={ex.id} className="p-4 rounded-xl border border-slate-200 bg-white space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <span className="inline-block px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[10px] font-bold mb-1">
+                      {ex.exam_standard}
+                    </span>
+                    <h3 className="text-sm font-bold text-slate-900">{ex.title}</h3>
+                    <p className="text-xs text-slate-500">{ex.subject}</p>
+                  </div>
+                  <span className="text-xs font-mono font-bold text-slate-600 shrink-0">{ex.duration_minutes}m</span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => handleStartOrResume(ex)}
+                  className={`w-full py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer ${
+                    isCompleted
+                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                      : 'bg-blue-600 hover:bg-blue-700 text-white'
+                  }`}
+                >
+                  {isCompleted ? (
+                    <>
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>Completed: {att.score}/{att.total_marks} (Review)</span>
+                    </>
+                  ) : att ? (
+                    <span>Resume Exam</span>
+                  ) : (
+                    <span>Start Exam</span>
+                  )}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

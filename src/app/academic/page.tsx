@@ -6,6 +6,7 @@ import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react'
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
+import { AcademicCbtBuilder } from '@/components/AcademicCbtBuilder';
 import { formatNaira, calculateGradeAndRemark, isEarlyYearsClass, EarlyYearsMastery, EarlyYearsDomainRatings, EarlyYearsCommentary } from '@/types';
 import { calculateHaversineDistance } from '@/lib/geofence';
 import { filterSubjectsForClassAndStream, getSeniorStreamForClass } from '@/lib/streamSpecialization';
@@ -122,7 +123,7 @@ export default function AcademicHubPage() {
 
   const teacherName = currentUser?.full_name || loggedTeacher?.full_name || 'Faculty Educator';
 
-  const [activeTab, setActiveTab] = useState<'entry' | 'form_roster' | 'pickup_gate' | 'dismissal' | 'enroll_student'>('entry');
+  const [activeTab, setActiveTab] = useState<'entry' | 'form_roster' | 'pickup_gate' | 'dismissal' | 'enroll_student' | 'cbt'>('entry');
 
   // Mobile Drawer Tab Switch Listener
   useEffect(() => {
@@ -1246,6 +1247,20 @@ export default function AcademicHubPage() {
             >
               <FileSpreadsheet className="w-4 h-4" />
               <span>Form Class Broadsheet ({formClass.name})</span>
+            </button>
+          )}
+
+          {currentSchool?.enabled_modules?.cbt_exams === true && (
+            <button
+              onClick={() => setActiveTab('cbt')}
+              className={`pb-3 text-sm font-bold transition border-b-2 cursor-pointer flex items-center gap-2 whitespace-nowrap ${
+                activeTab === 'cbt'
+                  ? 'border-[#1D4ED8] text-[#1D4ED8] font-bold'
+                  : 'border-transparent text-slate-500 hover:text-slate-900'
+              }`}
+            >
+              <BookOpen className="w-4 h-4" />
+              <span>CBT Exams</span>
             </button>
           )}
 
@@ -2467,6 +2482,10 @@ export default function AcademicHubPage() {
               description="Register new students directly into your form class. Records are watermarked with your staff name and date for Bursar audit."
             />
           </div>
+        )}
+
+        {activeTab === 'cbt' && currentSchool?.enabled_modules?.cbt_exams === true && (
+          <AcademicCbtBuilder />
         )}
 
         {/* Phase 3: Staff Attendance Scanner Modal */}

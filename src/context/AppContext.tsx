@@ -368,6 +368,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       staff_qr_attendance: true,
       safe_pickup_gate: true,
       student_attendance: false,
+      cbt_exams: false,
     },
     plan_tier: 'SHIELD',
     termly_fee_ngn: 75000,

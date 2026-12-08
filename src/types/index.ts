@@ -18,7 +18,8 @@ export type ModuleKey =
   | 'fee_tracking'
   | 'staff_qr_attendance'
   | 'safe_pickup_gate'
-  | 'student_attendance';
+  | 'student_attendance'
+  | 'cbt_exams';
 
 export interface StudentAttendanceRecord {
   id: string;

@@ -5,6 +5,7 @@ import { AnimatedContent } from '@/components/AnimatedContent';
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
+import { StudentCbtHall } from '@/components/StudentCbtHall';
 import { Trophy3DCanvas } from '@/components/3d/Trophy3DCanvas';
 import { formatNaira, StudentProfile, isEarlyYearsClass, EarlyYearsDomainRatings, EarlyYearsMastery, EarlyYearsCommentary } from '@/types';
 import { filterSubjectsForClassAndStream } from '@/lib/streamSpecialization';
@@ -73,7 +74,7 @@ export default function StudentDashboardPage() {
     isAuthReady,
   } = useApp();
 
-  const [activeTab, setActiveTab] = useState<'results' | 'fees' | 'pickup' | 'awards' | 'campus-attendance'>('results');
+  const [activeTab, setActiveTab] = useState<'results' | 'fees' | 'pickup' | 'awards' | 'campus-attendance' | 'cbt'>('results');
   const [selectedTerm, setSelectedTerm] = useState('1st Term');
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
 
@@ -622,6 +623,18 @@ export default function StudentDashboardPage() {
           >
             3D Academic Trophy
           </button>
+          {currentSchool?.enabled_modules?.cbt_exams === true && (
+            <button
+              onClick={() => setActiveTab('cbt')}
+              className={`pb-3 text-sm font-bold transition border-b-2 cursor-pointer whitespace-nowrap ${
+                activeTab === 'cbt'
+                  ? 'border-blue-600 text-blue-600 font-bold'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              CBT Exams
+            </button>
+          )}
           {currentSchool?.enabled_modules?.student_attendance === true && (
             <button
               onClick={() => setActiveTab('campus-attendance')}
@@ -1650,6 +1663,13 @@ export default function StudentDashboardPage() {
         )}
 
         {/* TAB 4: 3D TROPHY */}
+        {activeTab === 'cbt' && currentSchool?.enabled_modules?.cbt_exams === true && activeStudent && (
+          <StudentCbtHall
+            studentId={activeStudent.id}
+            classLevel={studentClass?.name || activeStudent.class_grade || ''}
+          />
+        )}
+
         {activeTab === 'awards' && (
           <div className="p-6 rounded-xl bg-white border border-slate-200 flex flex-col items-center justify-center space-y-4">
             <h3 className="text-base font-bold text-slate-900">Academic Excellence Award</h3>

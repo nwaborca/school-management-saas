@@ -157,9 +157,20 @@ export function AdminStudentAttendanceTab() {
                     >
                       {autoClosed ? 'Auto-Closed' : rec.status}
                     </span>
-                    <p className="text-[10px] text-slate-400 font-mono mt-0.5">
-                      {new Date(rec.clock_in_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                    </p>
+                    <div className="mt-1 space-y-0.5 text-[10px] font-mono">
+                      <p className="text-slate-600">
+                        <span className="text-slate-400">In:</span>{' '}
+                        {new Date(rec.clock_in_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      </p>
+                      <p className={rec.clock_out_time ? 'text-slate-600' : 'text-emerald-600 font-semibold'}>
+                        <span className="text-slate-400 font-normal">Out:</span>{' '}
+                        {rec.clock_out_time
+                          ? autoClosed
+                            ? '16:00'
+                            : new Date(rec.clock_out_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                          : 'Active'}
+                      </p>
+                    </div>
                   </div>
                 </div>
               );

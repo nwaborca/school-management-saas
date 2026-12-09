@@ -172,6 +172,7 @@ export function AcademicCbtBuilder() {
   const [comboPerSubject, setComboPerSubject] = useState<number | 'JAMB_OFFICIAL'>(15);
   const [comboPreviewTab, setComboPreviewTab] = useState<string>('ALL');
   const [comboProgress, setComboProgress] = useState<string | null>(null);
+  const [comboError, setComboError] = useState<string | null>(null);
   const stopComboRef = useRef(false);
   const comboAbortRef = useRef<AbortController | null>(null);
 
@@ -486,6 +487,7 @@ export function AcademicCbtBuilder() {
     if (comboSubjects.length === 0) return;
     setGeneratingAi(true);
     setComboPreviewTab('ALL');
+    setComboError(null);
     stopComboRef.current = false;
     const allCollected: any[] = [];
     try {
@@ -555,10 +557,14 @@ export function AcademicCbtBuilder() {
                 exclude_texts: subjectQuestions.map((q) => String(q.question_text || '').slice(0, 80)),
               }),
             });
-            if (res.ok) {
-              const data = await res.json();
+            const data = await res.json().catch(() => null);
+            if (res.ok && data?.questions) {
               addUnique(data.questions || []);
               setAiGenerated([...allCollected, ...subjectQuestions]);
+            } else {
+              const errMsg = data?.error || `HTTP ${res.status} while generating ${subj}`;
+              setComboError(errMsg);
+              showToast(errMsg);
             }
           } catch {
             // Keep partial results and continue
@@ -1276,6 +1282,11 @@ export function AcademicCbtBuilder() {
                   {comboProgress && (
                     <p className="text-xs font-bold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2 animate-pulse">
                       {comboProgress}
+                    </p>
+                  )}
+                  {comboError && (
+                    <p className="text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">
+                      {comboError}
                     </p>
                   )}
                   {comboPerSubject === 'JAMB_OFFICIAL' && comboSubjects.length > 0 && (

@@ -77,41 +77,62 @@ Return ONLY a valid JSON array of objects, each with keys:
       remaining -= next;
     }
 
-    const fetchGeminiChunk = async (batchSize: number, attempt = 0): Promise<any[]> => {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 20000);
-      try {
-        const res = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent?key=${process.env.GEMINI_API_KEY}`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            signal: controller.signal,
-            body: JSON.stringify({
-              contents: [{ parts: [{ text: buildPrompt(batchSize) }] }],
-              generationConfig: { responseMimeType: 'application/json' },
-            }),
-          }
-        );
-        if ((res.status === 429 || res.status === 503) && attempt === 0) {
-          clearTimeout(timeoutId);
-          await new Promise((r) => setTimeout(r, 1200));
-          return fetchGeminiChunk(batchSize, 1);
-        }
-        if (!res.ok) return [];
-        const json = await res.json();
-        const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (!text) return [];
-        const parsed = JSON.parse(text);
-        return Array.isArray(parsed) ? parsed : [];
-      } catch {
-        return [];
-      } finally {
-        clearTimeout(timeoutId);
-      }
+    const GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
+    let lastGeminiError = '';
+
+    const extractJsonArray = (raw: string): any[] => {
+      const start = raw.indexOf('[');
+      const end = raw.lastIndexOf(']');
+      const slice = start !== -1 && end > start ? raw.slice(start, end + 1) : raw;
+      const parsed = JSON.parse(slice);
+      return Array.isArray(parsed) ? parsed : [];
     };
 
-    // 1. Try Gemini API (gemini-4-hydrogen) if configured
+    const fetchGeminiChunk = async (batchSize: number): Promise<any[]> => {
+      for (const model of GEMINI_MODELS) {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 20000);
+        try {
+          const res = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${process.env.GEMINI_API_KEY}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              signal: controller.signal,
+              body: JSON.stringify({
+                contents: [{ parts: [{ text: buildPrompt(batchSize) }] }],
+                generationConfig: {
+                  responseMimeType: 'application/json',
+                  maxOutputTokens: 8192,
+                  temperature: 0.7,
+                },
+              }),
+            }
+          );
+          if (!res.ok) {
+            const errText = await res.text().catch(() => '');
+            lastGeminiError = `Gemini (${model}) HTTP ${res.status}: ${errText.slice(0, 160)}`;
+            continue;
+          }
+          const json = await res.json();
+          const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!text) {
+            lastGeminiError = `Gemini (${model}) returned empty content`;
+            continue;
+          }
+          const parsed = extractJsonArray(text);
+          if (parsed.length > 0) return parsed;
+          lastGeminiError = `Gemini (${model}) returned 0 parsed items`;
+        } catch (err: any) {
+          lastGeminiError = `Gemini (${model}) error: ${err?.message || 'timeout/network'}`;
+        } finally {
+          clearTimeout(timeoutId);
+        }
+      }
+      return [];
+    };
+
+    // 1. Try Gemini API if configured
     if (process.env.GEMINI_API_KEY) {
       try {
         const results = await Promise.all(batchSizes.map((batchSize) => fetchGeminiChunk(batchSize)));
@@ -195,7 +216,10 @@ Return ONLY a valid JSON array of objects, each with keys:
     }
 
     return NextResponse.json(
-      { error: 'AI question generation failed. Verify GEMINI_API_KEY is valid and try again.' },
+      {
+        error: lastGeminiError || 'AI question generation failed. Verify GEMINI_API_KEY is valid and try again.',
+        questions: [],
+      },
       { status: 502 }
     );
   } catch (err: any) {

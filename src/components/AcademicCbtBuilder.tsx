@@ -157,12 +157,20 @@ export function AcademicCbtBuilder() {
   const [vaultStatus, setVaultStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   // AI Generator State
+  const [aiMode, setAiMode] = useState<'single' | 'combo'>('single');
   const [aiStandard, setAiStandard] = useState('WAEC');
   const [aiSubject, setAiSubject] = useState('Physics');
   const [aiTopic, setAiTopic] = useState('');
   const [aiCount, setAiCount] = useState(5);
   const [aiGenerated, setAiGenerated] = useState<any[]>([]);
   const [generatingAi, setGeneratingAi] = useState(false);
+
+  // Department Combo Suite State
+  const [comboDept, setComboDept] = useState<'Science' | 'Arts' | 'Commercial' | 'Custom'>('Science');
+  const [comboSubjects, setComboSubjects] = useState<string[]>(['Use of English', 'Mathematics', 'Physics', 'Chemistry']);
+  const [comboCustomInput, setComboCustomInput] = useState('');
+  const [comboPerSubject, setComboPerSubject] = useState<number>(15);
+  const [comboPreviewTab, setComboPreviewTab] = useState<string>('ALL');
 
   // Manual Single Question State
   const [showManualForm, setShowManualForm] = useState(false);
@@ -453,6 +461,46 @@ export function AcademicCbtBuilder() {
     }
   };
 
+  const handleSelectComboDept = (dept: 'Science' | 'Arts' | 'Commercial' | 'Custom') => {
+    setComboDept(dept);
+    if (dept === 'Science') setComboSubjects(['Use of English', 'Mathematics', 'Physics', 'Chemistry']);
+    else if (dept === 'Arts') setComboSubjects(['Use of English', 'Literature in English', 'Government', 'CRS']);
+    else if (dept === 'Commercial') setComboSubjects(['Use of English', 'Mathematics', 'Economics', 'Financial Accounting']);
+    else setComboSubjects(['Use of English']);
+  };
+
+  const handleGenerateComboSuite = async () => {
+    if (comboSubjects.length === 0) return;
+    setGeneratingAi(true);
+    setComboPreviewTab('ALL');
+    try {
+      const results = await Promise.all(
+        comboSubjects.map(async (subj) => {
+          const res = await fetch('/api/cbt/generate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              exam_standard: aiStandard,
+              subject: subj,
+              topic: `${aiStandard} ${subj} Core Syllabus`,
+              count: comboPerSubject,
+            }),
+          });
+          if (!res.ok) return [];
+          const data = await res.json();
+          return (data.questions || []).map((q: any) => ({ ...q, subject: subj }));
+        })
+      );
+      const combined = results.flat();
+      if (combined.length === 0) {
+        showToast('Failed to generate combo suite. Verify GEMINI_API_KEY is configured.');
+      }
+      setAiGenerated(combined);
+    } finally {
+      setGeneratingAi(false);
+    }
+  };
+
   const handleAddAiToExam = async () => {
     if (!schoolId || !selectedExam || aiGenerated.length === 0) return;
     setSavingQuestions(true);
@@ -467,7 +515,7 @@ export function AcademicCbtBuilder() {
             examSubjects[0] ||
             selectedExam.subject;
       const payload = aiGenerated.map((q) => ({
-        subject: resolvedAiSubject,
+        subject: q.subject || resolvedAiSubject,
         question_text: q.question_text,
         option_a: q.option_a,
         option_b: q.option_b,
@@ -924,46 +972,189 @@ export function AcademicCbtBuilder() {
           {/* TAB 2: AI Topic Generator */}
           {questionSourceTab === 'ai' && (
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-                <select value={aiStandard} onChange={(e) => setAiStandard(e.target.value)} className="px-2.5 py-2 rounded-lg bg-white border border-slate-200 text-xs font-semibold">
+              {/* Mode Toggle: Single Topic vs Department Combo Suite */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="inline-flex rounded-lg bg-white border border-slate-200 p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setAiMode('single')}
+                    className={`px-3 py-1.5 rounded-md text-xs font-bold cursor-pointer ${
+                      aiMode === 'single' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Single Topic
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAiMode('combo')}
+                    className={`px-3 py-1.5 rounded-md text-xs font-bold cursor-pointer ${
+                      aiMode === 'combo' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Department Combo Suite
+                  </button>
+                </div>
+                <select value={aiStandard} onChange={(e) => setAiStandard(e.target.value)} className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold">
                   {['SCHOOL', 'COMMON_ENTRANCE', 'BECE', 'WAEC', 'NECO', 'JAMB', 'IGCSE'].map((std) => (
                     <option key={std} value={std}>{std}</option>
                   ))}
                 </select>
-                <input
-                  type="text"
-                  value={aiSubject}
-                  onChange={(e) => setAiSubject(e.target.value)}
-                  placeholder="Subject (e.g. Chemistry)"
-                  className="px-2.5 py-2 rounded-lg bg-white border border-slate-200 text-xs"
-                />
-                <input
-                  type="text"
-                  value={aiTopic}
-                  onChange={(e) => setAiTopic(e.target.value)}
-                  placeholder="Topic (e.g. Organic Chemistry)"
-                  className="px-2.5 py-2 rounded-lg bg-white border border-slate-200 text-xs"
-                />
-                <div className="flex gap-2">
-                  <select value={aiCount} onChange={(e) => setAiCount(Number(e.target.value))} className="px-2.5 py-2 rounded-lg bg-white border border-slate-200 text-xs font-semibold">
-                    {[5, 10, 15, 20, 30, 40, 50, 60, 80, 100].map((c) => (
-                      <option key={c} value={c}>{c} Qs</option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    disabled={generatingAi || !aiTopic.trim()}
-                    onClick={handleGenerateAi}
-                    className="flex-1 px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
-                  >
-                    {generatingAi ? 'Generating...' : 'Generate'}
-                  </button>
-                </div>
               </div>
+
+              {aiMode === 'single' ? (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <input
+                    type="text"
+                    value={aiSubject}
+                    onChange={(e) => setAiSubject(e.target.value)}
+                    placeholder="Subject (e.g. Chemistry)"
+                    className="px-2.5 py-2 rounded-lg bg-white border border-slate-200 text-xs"
+                  />
+                  <input
+                    type="text"
+                    value={aiTopic}
+                    onChange={(e) => setAiTopic(e.target.value)}
+                    placeholder="Topic (e.g. Organic Chemistry)"
+                    className="px-2.5 py-2 rounded-lg bg-white border border-slate-200 text-xs"
+                  />
+                  <div className="flex gap-2">
+                    <select value={aiCount} onChange={(e) => setAiCount(Number(e.target.value))} className="px-2.5 py-2 rounded-lg bg-white border border-slate-200 text-xs font-semibold">
+                      {[5, 10, 15, 20, 30, 40, 50, 60, 80, 100].map((c) => (
+                        <option key={c} value={c}>{c} Qs</option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={generatingAi || !aiTopic.trim()}
+                      onClick={handleGenerateAi}
+                      className="flex-1 px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+                    >
+                      {generatingAi ? 'Generating...' : 'Generate'}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {/* Department Preset Buttons */}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(['Science', 'Arts', 'Commercial', 'Custom'] as const).map((dept) => (
+                      <button
+                        key={dept}
+                        type="button"
+                        onClick={() => handleSelectComboDept(dept)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer border ${
+                          comboDept === dept
+                            ? 'bg-slate-900 text-white border-slate-900'
+                            : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                        }`}
+                      >
+                        {dept}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Editable Subject Chips */}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {comboSubjects.map((subj) => (
+                      <span
+                        key={subj}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-xs font-bold"
+                      >
+                        <span>{subj}</span>
+                        <button
+                          type="button"
+                          onClick={() => setComboSubjects((prev) => prev.filter((s) => s !== subj))}
+                          className="hover:text-rose-600 cursor-pointer font-black"
+                          title={`Remove ${subj}`}
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+
+                  {/* Quick-add Electives */}
+                  {comboDept !== 'Custom' && (
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                      <span className="text-slate-500 font-semibold">Quick-add electives:</span>
+                      {(comboDept === 'Science'
+                        ? ['Biology', 'Agricultural Science', 'Further Mathematics', 'Geography']
+                        : comboDept === 'Arts'
+                        ? ['IRS', 'History', 'Economics', 'Civic Education']
+                        : ['Commerce', 'Government', 'Marketing']
+                      )
+                        .filter((el) => !comboSubjects.includes(el))
+                        .map((el) => (
+                          <button
+                            key={el}
+                            type="button"
+                            onClick={() => setComboSubjects((prev) => [...prev, el])}
+                            className="px-2 py-0.5 rounded-full bg-white border border-slate-300 hover:border-blue-400 text-slate-700 font-semibold cursor-pointer"
+                          >
+                            + {el}
+                          </button>
+                        ))}
+                    </div>
+                  )}
+
+                  {/* Custom Subject Input + Per-Subject Count + Generate Combo Suite */}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex items-center gap-1 flex-1 min-w-[180px]">
+                      <input
+                        type="text"
+                        value={comboCustomInput}
+                        onChange={(e) => setComboCustomInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && comboCustomInput.trim()) {
+                            e.preventDefault();
+                            const val = comboCustomInput.trim();
+                            if (!comboSubjects.includes(val)) setComboSubjects((prev) => [...prev, val]);
+                            setComboCustomInput('');
+                          }
+                        }}
+                        placeholder="Add custom subject..."
+                        className="flex-1 px-2.5 py-2 rounded-lg bg-white border border-slate-200 text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const val = comboCustomInput.trim();
+                          if (val && !comboSubjects.includes(val)) {
+                            setComboSubjects((prev) => [...prev, val]);
+                            setComboCustomInput('');
+                          }
+                        }}
+                        className="px-2.5 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold cursor-pointer"
+                      >
+                        Add
+                      </button>
+                    </div>
+                    <select
+                      value={comboPerSubject}
+                      onChange={(e) => setComboPerSubject(Number(e.target.value))}
+                      className="px-2.5 py-2 rounded-lg bg-white border border-slate-200 text-xs font-semibold"
+                    >
+                      {[10, 15, 20, 30, 40].map((c) => (
+                        <option key={c} value={c}>{c} Qs / subject</option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={generatingAi || comboSubjects.length === 0}
+                      onClick={handleGenerateComboSuite}
+                      className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+                    >
+                      {generatingAi
+                        ? 'Generating Suite...'
+                        : `Generate Combo Suite (${comboSubjects.length} × ${comboPerSubject} = ${comboSubjects.length * comboPerSubject} Qs)`}
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {aiGenerated.length > 0 && (
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-bold text-slate-700">Preview ({aiGenerated.length} generated)</span>
                     <button
                       type="button"
@@ -971,18 +1162,48 @@ export function AcademicCbtBuilder() {
                       onClick={handleAddAiToExam}
                       className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
                     >
-                      Add to Exam
+                      {aiMode === 'combo' ? `Add Suite to Exam (${aiGenerated.length} Qs)` : 'Add to Exam'}
                     </button>
                   </div>
+                  {aiMode === 'combo' && (
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setComboPreviewTab('ALL')}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer ${
+                          comboPreviewTab === 'ALL' ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-600'
+                        }`}
+                      >
+                        All ({aiGenerated.length})
+                      </button>
+                      {Array.from(new Set(aiGenerated.map((q) => q.subject).filter(Boolean))).map((subj) => (
+                        <button
+                          key={subj}
+                          type="button"
+                          onClick={() => setComboPreviewTab(subj)}
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer ${
+                            comboPreviewTab === subj ? 'bg-blue-600 text-white' : 'bg-white border border-slate-200 text-slate-600'
+                          }`}
+                        >
+                          {subj} ({aiGenerated.filter((q) => q.subject === subj).length})
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   <div className="max-h-60 overflow-y-auto space-y-2">
-                    {aiGenerated.map((gq, idx) => (
-                      <div key={idx} className="p-3 rounded-lg bg-white border border-slate-200 text-xs">
-                        <p className="font-semibold text-slate-900">{idx + 1}. {gq.question_text}</p>
-                        <p className="text-[11px] text-slate-500 mt-0.5">
-                          A: {gq.option_a} • B: {gq.option_b} • C: {gq.option_c} • D: {gq.option_d} (Ans: {gq.correct_option})
-                        </p>
-                      </div>
-                    ))}
+                    {aiGenerated
+                      .filter((gq) => aiMode !== 'combo' || comboPreviewTab === 'ALL' || gq.subject === comboPreviewTab)
+                      .map((gq, idx) => (
+                        <div key={idx} className="p-3 rounded-lg bg-white border border-slate-200 text-xs">
+                          <p className="font-semibold text-slate-900">
+                            {gq.subject ? `[${gq.subject}] ` : ''}
+                            {idx + 1}. {gq.question_text}
+                          </p>
+                          <p className="text-[11px] text-slate-500 mt-0.5">
+                            A: {gq.option_a} • B: {gq.option_b} • C: {gq.option_c} • D: {gq.option_d} (Ans: {gq.correct_option})
+                          </p>
+                        </div>
+                      ))}
                   </div>
                 </div>
               )}

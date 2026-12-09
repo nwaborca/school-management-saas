@@ -62,6 +62,10 @@ export function StudentCbtHall({ studentId, classLevel }: StudentCbtHallProps) {
   const [aiExplanations, setAiExplanations] = useState<Record<string, string>>({});
   const [explainingId, setExplainingId] = useState<string | null>(null);
   const [copiedSummary, setCopiedSummary] = useState(false);
+  const [flaggedIds, setFlaggedIds] = useState<Record<string, boolean>>({});
+  const [showCalc, setShowCalc] = useState(false);
+  const [calcDisplay, setCalcDisplay] = useState('0');
+  const [showSubmitConfirm, setShowSubmitConfirm] = useState(false);
 
   const loadLobby = useCallback(async () => {
     if (!schoolId || !studentId) return;
@@ -353,6 +357,31 @@ export function StudentCbtHall({ studentId, classLevel }: StudentCbtHallProps) {
 
   const currentQ = visibleQuestions[currentIdx] || questions[0];
 
+  // Official 8-Key UTME Keyboard Shortcuts (A/B/C/D, N/ArrowRight, P/ArrowLeft, F)
+  useEffect(() => {
+    if (!activeExam || reviewMode || !currentQ) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      const key = e.key.toUpperCase();
+      if (key === 'A' || key === 'B' || key === 'C' || key === 'D') {
+        e.preventDefault();
+        handleSelectOption(currentQ.id, key as 'A' | 'B' | 'C' | 'D');
+      } else if (key === 'N' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        setCurrentIdx((prev) => Math.min(visibleQuestions.length - 1, prev + 1));
+      } else if (key === 'P' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        setCurrentIdx((prev) => Math.max(0, prev - 1));
+      } else if (key === 'F') {
+        e.preventDefault();
+        setFlaggedIds((prev) => ({ ...prev, [currentQ.id]: !prev[currentQ.id] }));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeExam, reviewMode, currentQ, visibleQuestions.length]);
+
   const formatTime = (sec: number) => {
     const m = Math.floor(sec / 60);
     const s = sec % 60;
@@ -372,6 +401,30 @@ export function StudentCbtHall({ studentId, classLevel }: StudentCbtHallProps) {
           0
         )
       : null;
+    const getProjectedGrade = () => {
+      if (isMultiSubject) return null;
+      const std = String(activeExam.exam_standard || '').toUpperCase();
+      if (std === 'IGCSE') {
+        if (pct >= 90) return 'A*';
+        if (pct >= 80) return 'A';
+        if (pct >= 70) return 'B';
+        if (pct >= 60) return 'C';
+        if (pct >= 50) return 'D';
+        if (pct >= 40) return 'E';
+        if (pct >= 30) return 'F';
+        return 'G';
+      }
+      if (pct >= 75) return 'A1';
+      if (pct >= 70) return 'B2';
+      if (pct >= 65) return 'B3';
+      if (pct >= 60) return 'C4';
+      if (pct >= 55) return 'C5';
+      if (pct >= 50) return 'C6';
+      if (pct >= 45) return 'D7';
+      if (pct >= 40) return 'E8';
+      return 'F9';
+    };
+    const projectedGrade = getProjectedGrade();
 
     const handleExplainSimpler = async (q: any) => {
       if (explainingId) return;
@@ -481,6 +534,11 @@ export function StudentCbtHall({ studentId, classLevel }: StudentCbtHallProps) {
           <p className="text-3xl font-extrabold text-blue-700 tabular-nums">
             {activeAttempt.score} / {activeAttempt.total_marks} <span className="text-base text-slate-500">({pct}%)</span>
           </p>
+          {projectedGrade && (
+            <p className="text-xs font-bold text-blue-700 bg-blue-50 inline-block px-3 py-1 rounded-full border border-blue-200">
+              Projected {String(activeExam.exam_standard || 'WAEC').toUpperCase()} Grade: {projectedGrade}
+            </p>
+          )}
           {jambAggregate !== null && (
             <p className="text-xs font-bold text-emerald-700 bg-emerald-50 inline-block px-3 py-1 rounded-full border border-emerald-200">
               JAMB Aggregate: {jambAggregate} / 400
@@ -635,14 +693,25 @@ export function StudentCbtHall({ studentId, classLevel }: StudentCbtHallProps) {
               </span>
             )}
           </div>
-          <button
-            type="button"
-            disabled={submitting}
-            onClick={() => handleSubmitExam(false)}
-            className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
-          >
-            {submitting ? 'Submitting...' : 'Submit Exam'}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowCalc((prev) => !prev)}
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border cursor-pointer ${
+                showCalc ? 'bg-blue-600 text-white border-blue-600' : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
+              }`}
+            >
+              Calculator
+            </button>
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => setShowSubmitConfirm(true)}
+              className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+            >
+              {submitting ? 'Submitting...' : 'Submit Exam'}
+            </button>
+          </div>
         </div>
 
         {/* Multi-Subject Switcher Pills */}
@@ -668,38 +737,65 @@ export function StudentCbtHall({ studentId, classLevel }: StudentCbtHallProps) {
 
         {/* Question Card */}
         <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 space-y-4 shadow-xs">
-          <div className="flex items-center justify-between text-xs text-slate-500">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
             <span className="font-bold text-slate-700">
               Question {currentIdx + 1} of {visibleQuestions.length}
             </span>
-            <button
-              type="button"
-              onClick={() => setShowGrid((prev) => !prev)}
-              className="flex items-center gap-1 text-blue-600 font-semibold cursor-pointer"
-            >
-              <Grid className="w-3.5 h-3.5" />
-              <span>{showGrid ? 'Hide Grid' : 'Question Grid'}</span>
-            </button>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setFlaggedIds((prev) => ({ ...prev, [currentQ.id]: !prev[currentQ.id] }))}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                  flaggedIds[currentQ.id]
+                    ? 'bg-amber-100 text-amber-800 border-amber-300'
+                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-amber-50'
+                }`}
+              >
+                {flaggedIds[currentQ.id] ? 'Flagged for Review' : 'Flag Question'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowGrid((prev) => !prev)}
+                className="flex items-center gap-1 text-blue-600 font-semibold cursor-pointer"
+              >
+                <Grid className="w-3.5 h-3.5" />
+                <span>{showGrid ? 'Hide Grid' : 'Question Grid'}</span>
+              </button>
+            </div>
           </div>
 
           {showGrid && (
-            <div className="grid grid-cols-8 sm:grid-cols-12 gap-1.5 p-3 rounded-xl bg-slate-50 border border-slate-200">
-              {visibleQuestions.map((q, idx) => (
-                <button
-                  key={q.id}
-                  type="button"
-                  onClick={() => setCurrentIdx(idx)}
-                  className={`h-8 rounded-lg text-xs font-bold cursor-pointer ${
-                    idx === currentIdx
-                      ? 'bg-blue-600 text-white'
-                      : answers[q.id]
-                      ? 'bg-emerald-100 text-emerald-800'
-                      : 'bg-white border border-slate-200 text-slate-600'
-                  }`}
-                >
-                  {idx + 1}
-                </button>
-              ))}
+            <div className="space-y-2 p-3 rounded-xl bg-slate-50 border border-slate-200">
+              <div className="flex flex-wrap items-center gap-3 text-[10px] font-semibold text-slate-600">
+                <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded bg-emerald-500 inline-block" /> Answered</span>
+                <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded bg-amber-400 inline-block" /> Flagged</span>
+                <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded bg-slate-300 inline-block" /> Unanswered</span>
+              </div>
+              <div className="grid grid-cols-8 sm:grid-cols-12 gap-1.5">
+                {visibleQuestions.map((q, idx) => {
+                  const isFlagged = Boolean(flaggedIds[q.id]);
+                  const isAnswered = Boolean(answers[q.id]);
+                  const isCurrent = idx === currentIdx;
+                  return (
+                    <button
+                      key={q.id}
+                      type="button"
+                      onClick={() => setCurrentIdx(idx)}
+                      className={`h-7 rounded text-[11px] font-bold cursor-pointer border ${
+                        isCurrent ? 'ring-2 ring-blue-600 ' : ''
+                      }${
+                        isFlagged
+                          ? 'bg-amber-400 text-slate-950 border-amber-500'
+                          : isAnswered
+                          ? 'bg-emerald-500 text-white border-emerald-600'
+                          : 'bg-slate-200 text-slate-700 border-slate-300'
+                      }`}
+                    >
+                      {idx + 1}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
 
@@ -755,7 +851,133 @@ export function StudentCbtHall({ studentId, classLevel }: StudentCbtHallProps) {
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
+          {/* Desktop 8-Key UTME Shortcut Legend */}
+          <p className="hidden md:block text-[11px] text-slate-400 text-center pt-1">
+            Shortcuts: <span className="font-mono font-bold text-slate-600">A–D</span> Answer •{' '}
+            <span className="font-mono font-bold text-slate-600">N / →</span> Next •{' '}
+            <span className="font-mono font-bold text-slate-600">P / ←</span> Previous •{' '}
+            <span className="font-mono font-bold text-slate-600">F</span> Flag
+          </p>
         </div>
+
+        {/* Floating UTME Basic On-Screen Calculator */}
+        {showCalc && (
+          <div className="fixed bottom-20 right-4 z-50 w-60 bg-slate-900 text-white rounded-2xl p-3 shadow-2xl border border-slate-700 space-y-2">
+            <div className="flex items-center justify-between text-[11px] text-slate-300 font-bold">
+              <span>UTME Calculator</span>
+              <button type="button" onClick={() => setShowCalc(false)} className="hover:text-white cursor-pointer">
+                ✕
+              </button>
+            </div>
+            <div className="bg-slate-800 rounded-lg px-3 py-2 text-right font-mono text-base font-bold truncate">
+              {calcDisplay}
+            </div>
+            <div className="grid grid-cols-4 gap-1.5 text-xs font-bold">
+              {['C', '√', '÷', '×', '7', '8', '9', '-', '4', '5', '6', '+', '1', '2', '3', '=', '0', '.'].map((btn) => (
+                <button
+                  key={btn}
+                  type="button"
+                  onClick={() => {
+                    if (btn === 'C') {
+                      setCalcDisplay('0');
+                    } else if (btn === '√') {
+                      const val = Number(calcDisplay);
+                      setCalcDisplay(!Number.isNaN(val) && val >= 0 ? String(Math.sqrt(val)).slice(0, 12) : 'Err');
+                    } else if (btn === '=') {
+                      try {
+                        const expr = calcDisplay.replace(/×/g, '*').replace(/÷/g, '/');
+                        if (/^[0-9+\-*/.() ]+$/.test(expr)) {
+                          const res = Function(`"use strict"; return (${expr})`)();
+                          setCalcDisplay(String(res).slice(0, 12));
+                        }
+                      } catch {
+                        setCalcDisplay('Err');
+                      }
+                    } else {
+                      setCalcDisplay((prev) => (prev === '0' || prev === 'Err' ? btn : prev + btn));
+                    }
+                  }}
+                  className={`py-2 rounded-lg cursor-pointer ${
+                    btn === '='
+                      ? 'bg-emerald-600 hover:bg-emerald-500 col-span-2'
+                      : ['C', '√', '÷', '×', '-', '+'].includes(btn)
+                      ? 'bg-slate-700 hover:bg-slate-600'
+                      : 'bg-slate-800 hover:bg-slate-700'
+                  }`}
+                >
+                  {btn}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Pre-Submit Summary Confirmation Modal */}
+        {showSubmitConfirm && (
+          <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl border border-slate-200 max-w-sm w-full p-5 space-y-4 shadow-xl">
+              <h3 className="text-sm font-bold text-slate-900">Submit Exam?</h3>
+              <div className="grid grid-cols-3 gap-2 text-center text-xs">
+                <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200">
+                  <p className="text-slate-500 text-[10px] font-semibold">Answered</p>
+                  <p className="text-base font-black text-emerald-700">{Object.keys(answers).length}</p>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                  <p className="text-slate-500 text-[10px] font-semibold">Unanswered</p>
+                  <p className="text-base font-black text-slate-700">
+                    {Math.max(0, questions.length - Object.keys(answers).length)}
+                  </p>
+                </div>
+                <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200">
+                  <p className="text-slate-500 text-[10px] font-semibold">Flagged</p>
+                  <p className="text-base font-black text-amber-700">
+                    {Object.values(flaggedIds).filter(Boolean).length}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowSubmitConfirm(false)}
+                  className="px-3.5 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
+                >
+                  Continue Exam
+                </button>
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => {
+                    setShowSubmitConfirm(false);
+                    handleSubmitExam(false);
+                  }}
+                  className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                >
+                  {submitting ? 'Submitting...' : 'Confirm Submit'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Anti-Malpractice Warning Modal */}
+        {malpracticeWarning && (
+          <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl border border-rose-200 max-w-sm w-full p-5 space-y-3 shadow-xl">
+              <div className="flex items-center gap-2 text-rose-700 font-bold text-sm">
+                <AlertTriangle className="w-5 h-5 shrink-0" />
+                <span>Exam Integrity Warning</span>
+              </div>
+              <p className="text-xs text-slate-700">{malpracticeWarning}</p>
+              <button
+                type="button"
+                onClick={() => setMalpracticeWarning(null)}
+                className="w-full py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"
+              >
+                Return to Exam
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     );
   }

@@ -79,6 +79,9 @@ export function StudentCbtHall({ studentId, classLevel }: StudentCbtHallProps) {
       });
       setAttemptsByExam(attMap);
       setAllAttempts(attData.attempts || []);
+    } catch {
+      setExams([]);
+      setAllAttempts([]);
     } finally {
       setLoading(false);
     }

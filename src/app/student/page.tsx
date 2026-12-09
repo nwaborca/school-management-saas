@@ -143,11 +143,52 @@ export default function StudentDashboardPage() {
     return null;
   }, [currentUser, students, schoolInfo.session]);
 
-  // RBAC Guard: If user is not authenticated, redirect to login
+  // RBAC Guard: If user is not authenticated, redirect to login (with 8s AbortController timeout safeguard)
+  const [authCheckDone, setAuthCheckDone] = useState(false);
+
   useEffect(() => {
-    if (!isAuthReady) return;
+    if (isAuthReady && currentUser) {
+      setAuthCheckDone(true);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 8000);
+
+    (async () => {
+      try {
+        const res = await fetch('/api/auth/session', {
+          signal: controller.signal,
+          cache: 'no-store',
+        });
+        if (!res.ok) {
+          window.location.href = '/login';
+          return;
+        }
+        const data = await res.json().catch(() => null);
+        if (!data?.user) {
+          window.location.href = '/login';
+        }
+      } catch {
+        if (!currentUser) {
+          window.location.href = '/login';
+        }
+      } finally {
+        clearTimeout(timeoutId);
+        setAuthCheckDone(true);
+      }
+    })();
+
+    return () => {
+      clearTimeout(timeoutId);
+      controller.abort();
+    };
+  }, [isAuthReady, currentUser]);
+
+  useEffect(() => {
+    if (!isAuthReady && !authCheckDone) return;
     if (!currentUser) {
-      router.push('/login');
+      window.location.href = '/login';
     } else if (currentUser.role !== 'student') {
       if (currentUser.role === 'teacher') {
         router.push('/academic-hub');
@@ -157,7 +198,7 @@ export default function StudentDashboardPage() {
         router.push('/gate');
       }
     }
-  }, [currentUser, isAuthReady, router]);
+  }, [currentUser, isAuthReady, authCheckDone, router]);
 
   const studentClass = activeStudent
     ? classes.find((c) => c.id === activeStudent.class_id) ||

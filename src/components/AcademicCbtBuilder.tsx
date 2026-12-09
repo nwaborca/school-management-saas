@@ -169,7 +169,7 @@ export function AcademicCbtBuilder() {
   const [comboDept, setComboDept] = useState<'Science' | 'Arts' | 'Commercial' | 'Custom'>('Science');
   const [comboSubjects, setComboSubjects] = useState<string[]>(['Use of English', 'Mathematics', 'Physics', 'Chemistry']);
   const [comboCustomInput, setComboCustomInput] = useState('');
-  const [comboPerSubject, setComboPerSubject] = useState<number>(15);
+  const [comboPerSubject, setComboPerSubject] = useState<number | 'JAMB_OFFICIAL'>(15);
   const [comboPreviewTab, setComboPreviewTab] = useState<string>('ALL');
 
   // Manual Single Question State
@@ -469,6 +469,16 @@ export function AcademicCbtBuilder() {
     else setComboSubjects(['Use of English']);
   };
 
+  const getComboSubjectCount = (subj: string) => {
+    if (comboPerSubject === 'JAMB_OFFICIAL') {
+      return subj.toLowerCase().includes('english') ? 60 : 40;
+    }
+    return comboPerSubject;
+  };
+
+  const getComboTotalCount = () =>
+    comboSubjects.reduce((sum, subj) => sum + getComboSubjectCount(subj), 0);
+
   const handleGenerateComboSuite = async () => {
     if (comboSubjects.length === 0) return;
     setGeneratingAi(true);
@@ -483,7 +493,7 @@ export function AcademicCbtBuilder() {
               exam_standard: aiStandard,
               subject: subj,
               topic: `${aiStandard} ${subj} Core Syllabus`,
-              count: comboPerSubject,
+              count: getComboSubjectCount(subj),
             }),
           });
           if (!res.ok) return [];
@@ -536,6 +546,23 @@ export function AcademicCbtBuilder() {
         }),
       });
       if (res.ok) {
+        if (
+          aiMode === 'combo' &&
+          comboPerSubject === 'JAMB_OFFICIAL' &&
+          (selectedExam.duration_minutes === 30 || selectedExam.duration_minutes === 60)
+        ) {
+          await fetch('/api/cbt', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'update_exam',
+              schoolId,
+              examId: selectedExam.id,
+              updates: { duration_minutes: 120 },
+            }),
+          });
+          setSelectedExam((prev) => (prev ? { ...prev, duration_minutes: 120 } : prev));
+        }
         setAiGenerated([]);
         await loadQuestions(selectedExam);
         await loadExams();
@@ -994,7 +1021,16 @@ export function AcademicCbtBuilder() {
                     Department Combo Suite
                   </button>
                 </div>
-                <select value={aiStandard} onChange={(e) => setAiStandard(e.target.value)} className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold">
+                <select
+                  value={aiStandard}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setAiStandard(val);
+                    if (val === 'JAMB') setComboPerSubject('JAMB_OFFICIAL');
+                    else if (comboPerSubject === 'JAMB_OFFICIAL') setComboPerSubject(15);
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold"
+                >
                   {['SCHOOL', 'COMMON_ENTRANCE', 'BECE', 'WAEC', 'NECO', 'JAMB', 'IGCSE'].map((std) => (
                     <option key={std} value={std}>{std}</option>
                   ))}
@@ -1131,9 +1167,12 @@ export function AcademicCbtBuilder() {
                     </div>
                     <select
                       value={comboPerSubject}
-                      onChange={(e) => setComboPerSubject(Number(e.target.value))}
+                      onChange={(e) =>
+                        setComboPerSubject(e.target.value === 'JAMB_OFFICIAL' ? 'JAMB_OFFICIAL' : Number(e.target.value))
+                      }
                       className="px-2.5 py-2 rounded-lg bg-white border border-slate-200 text-xs font-semibold"
                     >
+                      <option value="JAMB_OFFICIAL">Official JAMB (60 Eng + 40/sub)</option>
                       {[10, 15, 20, 30, 40].map((c) => (
                         <option key={c} value={c}>{c} Qs / subject</option>
                       ))}
@@ -1146,9 +1185,17 @@ export function AcademicCbtBuilder() {
                     >
                       {generatingAi
                         ? 'Generating Suite...'
-                        : `Generate Combo Suite (${comboSubjects.length} × ${comboPerSubject} = ${comboSubjects.length * comboPerSubject} Qs)`}
+                        : comboPerSubject === 'JAMB_OFFICIAL'
+                        ? `Generate UTME Suite (${getComboTotalCount()} Qs • 400-Mark)`
+                        : `Generate Combo Suite (${comboSubjects.length} × ${comboPerSubject} = ${getComboTotalCount()} Qs)`}
                     </button>
                   </div>
+                  {comboPerSubject === 'JAMB_OFFICIAL' && comboSubjects.length > 0 && (
+                    <p className="text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg px-2.5 py-1.5 inline-block">
+                      {comboSubjects.filter((s) => s.toLowerCase().includes('english')).length > 0 ? '60 Eng + ' : ''}
+                      40×{comboSubjects.filter((s) => !s.toLowerCase().includes('english')).length} = {getComboTotalCount()} Qs • 400-Mark UTME (120 mins)
+                    </p>
+                  )}
                 </div>
               )}
 

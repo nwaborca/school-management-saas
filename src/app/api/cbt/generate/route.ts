@@ -1,4 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { createClient } from '@supabase/supabase-js';
+
+function getAdminSupabase() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !key) return null;
+  return createClient(url, key, { auth: { persistSession: false } });
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -6,9 +14,10 @@ export async function POST(req: NextRequest) {
     const examStandard = body.exam_standard || 'WAEC';
     const subject = body.subject || 'General';
     const topic = body.topic || 'General';
-    const count = Math.min(Math.max(Number(body.count) || 5, 1), 60);
+    const count = Math.min(Math.max(Number(body.count) || 5, 1), 100);
 
-    const buildPrompt = (batchSize: number) => `Generate ${batchSize} unique multiple-choice questions for ${examStandard} ${subject} on the topic "${topic}".
+    const buildPrompt = (batchSize: number) => `Generate ${batchSize} unique, exam-standard multiple-choice questions for ${examStandard} ${subject} on the topic "${topic}".
+Every question MUST include a clear, step-by-step "explanation" explaining why the correct option is right.
 Return ONLY a valid JSON array of objects, each with keys:
 "question_text", "option_a", "option_b", "option_c", "option_d", "correct_option" ("A"|"B"|"C"|"D"), "explanation".`;
 
@@ -54,9 +63,42 @@ Return ONLY a valid JSON array of objects, each with keys:
             return Array.isArray(parsed) ? parsed : [];
           })
         );
-        const combined = results.flat();
+        const combined = results.flat().slice(0, count);
         if (combined.length > 0) {
-          return NextResponse.json({ questions: combined.slice(0, count), source: 'gemini' });
+          // Auto-cache generated questions into platform_question_bank
+          try {
+            const supabase = getAdminSupabase();
+            if (supabase) {
+              const texts = combined.map((q: any) => q.question_text).filter(Boolean);
+              const { data: existing } = await supabase
+                .from('platform_question_bank')
+                .select('question_text')
+                .in('question_text', texts);
+              const existingSet = new Set((existing || []).map((r: any) => r.question_text));
+              const toInsert = combined
+                .filter((q: any) => q.question_text && !existingSet.has(q.question_text))
+                .map((q: any) => ({
+                  exam_standard: examStandard,
+                  subject: subject.trim(),
+                  exam_year: String(new Date().getFullYear()),
+                  topic: topic.trim(),
+                  difficulty: 'medium',
+                  question_text: q.question_text,
+                  option_a: String(q.option_a || ''),
+                  option_b: String(q.option_b || ''),
+                  option_c: String(q.option_c || ''),
+                  option_d: String(q.option_d || ''),
+                  correct_option: ['A', 'B', 'C', 'D'].includes(String(q.correct_option).toUpperCase())
+                    ? String(q.correct_option).toUpperCase()
+                    : 'A',
+                  explanation: q.explanation || null,
+                }));
+              if (toInsert.length > 0) {
+                await supabase.from('platform_question_bank').insert(toInsert);
+              }
+            }
+          } catch {}
+          return NextResponse.json({ questions: combined, source: 'gemini' });
         }
       } catch {}
     }

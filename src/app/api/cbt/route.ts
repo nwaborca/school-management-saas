@@ -39,12 +39,18 @@ export async function GET(req: NextRequest) {
 
       let exams = rawExams || [];
       if (classLevel) {
-        const baseClass = classLevel.replace(/\s+(?:Arm\s+[A-Z0-9]+|[A-Z])$/i, '').trim();
+        const normalizeClassKey = (val: string) =>
+          val
+            .replace(/\s+(?:Arm\s+[A-Z0-9]+|[A-Z])$/i, '')
+            .replace(/\s+/g, '')
+            .toLowerCase()
+            .trim();
+        const targetKey = normalizeClassKey(classLevel);
         exams = exams.filter((e: any) => {
           const examClass = String(e.class_level || '').trim();
           return (
             examClass === classLevel ||
-            (baseClass && examClass === baseClass) ||
+            (targetKey && normalizeClassKey(examClass) === targetKey) ||
             examClass === 'ALL' ||
             examClass === 'All Classes'
           );
@@ -76,6 +82,88 @@ export async function GET(req: NextRequest) {
           question_count: questionCounts[e.id] || 0,
         })),
       });
+    }
+
+    if (action === 'admin_results') {
+      const [{ data: attempts, error: attErr }, { data: students }, { data: exams }, { data: questions }] =
+        await Promise.all([
+          supabase
+            .from('cbt_attempts')
+            .select('*')
+            .eq('school_id', schoolId)
+            .eq('status', 'submitted')
+            .order('submitted_at', { ascending: false })
+            .limit(250),
+          supabase.from('students').select('id, full_name, reg_number, class_grade').eq('school_id', schoolId),
+          supabase
+            .from('cbt_exams')
+            .select('id, title, subject, class_level, exam_mode, assessment_slot, total_marks')
+            .eq('school_id', schoolId),
+          supabase
+            .from('cbt_questions')
+            .select('id, exam_id, subject, question_text, correct_option, explanation')
+            .eq('school_id', schoolId),
+        ]);
+
+      if (attErr) return NextResponse.json({ error: attErr.message }, { status: 500 });
+
+      const studentMap = new Map((students || []).map((s: any) => [s.id, s]));
+      const examMap = new Map((exams || []).map((e: any) => [e.id, e]));
+
+      const enrichedAttempts = (attempts || []).map((a: any) => {
+        const st = studentMap.get(a.student_id);
+        const ex = examMap.get(a.exam_id);
+        const isPractice = ex?.assessment_slot === 'none' && String(ex?.title || '').trim().endsWith('Practice');
+        return {
+          ...a,
+          student_name: st?.full_name || 'Student',
+          reg_number: st?.reg_number || '—',
+          class_grade: st?.class_grade || ex?.class_level || '—',
+          exam_title: ex?.title || 'CBT Exam',
+          exam_subject: ex?.subject || 'General',
+          exam_mode: ex?.exam_mode || 'single_subject',
+          is_practice: Boolean(isPractice),
+          malpractice_strikes: Number(a.malpractice_strikes ?? a.answers?.__malpractice_strikes ?? 0),
+        };
+      });
+
+      // Compute Most Missed Questions across submitted attempts
+      const missStats = new Map<string, { question: any; misses: number; total: number }>();
+      const questionsByExam = new Map<string, any[]>();
+      (questions || []).forEach((q: any) => {
+        const list = questionsByExam.get(q.exam_id) || [];
+        list.push(q);
+        questionsByExam.set(q.exam_id, list);
+      });
+
+      for (const att of attempts || []) {
+        const examQs = questionsByExam.get(att.exam_id) || [];
+        const ansObj = att.answers || {};
+        for (const q of examQs) {
+          const entry = missStats.get(q.id) || { question: q, misses: 0, total: 0 };
+          entry.total += 1;
+          if (ansObj[q.id] !== q.correct_option) {
+            entry.misses += 1;
+          }
+          missStats.set(q.id, entry);
+        }
+      }
+
+      const mostMissed = Array.from(missStats.values())
+        .filter((m) => m.misses > 0)
+        .sort((a, b) => b.misses - a.misses)
+        .slice(0, 10)
+        .map((m) => ({
+          id: m.question.id,
+          subject: m.question.subject,
+          question_text: m.question.question_text,
+          correct_option: m.question.correct_option,
+          misses: m.misses,
+          attempts: m.total,
+          miss_rate: m.total > 0 ? Math.round((m.misses / m.total) * 100) : 0,
+        }));
+
+      return NextResponse.json({ results: enrichedAttempts, most_missed: mostMissed });
     }
 
     if (action === 'questions') {

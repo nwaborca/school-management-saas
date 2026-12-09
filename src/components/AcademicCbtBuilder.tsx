@@ -261,9 +261,23 @@ export function AcademicCbtBuilder() {
     }
   };
 
-  const handleTogglePublish = async (exam: CbtExam) => {
-    if (!schoolId) return;
+  const handleTogglePublish = async (exam: CbtExam): Promise<boolean> => {
+    if (!schoolId) return false;
     const nextStatus = exam.status === 'published' ? 'draft' : 'published';
+    if (nextStatus === 'published') {
+      const qCount = selectedExam?.id === exam.id ? questions.length : exam.question_count || 0;
+      if (qCount === 0) {
+        showToast('Cannot publish an exam with 0 questions. Add questions first.');
+        return false;
+      }
+      if (
+        selectedExam?.id === exam.id &&
+        questions.some((q) => !['A', 'B', 'C', 'D'].includes(String(q.correct_option || '').toUpperCase()))
+      ) {
+        showToast('Every question must have a valid correct option (A–D) before publishing.');
+        return false;
+      }
+    }
     await fetch('/api/cbt', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -276,6 +290,7 @@ export function AcademicCbtBuilder() {
     });
     await loadExams();
     showToast(nextStatus === 'published' ? 'Exam published to Student Hall!' : 'Exam moved to Draft.');
+    return true;
   };
 
   const handleDeleteExam = async (examId: string) => {
@@ -683,13 +698,18 @@ export function AcademicCbtBuilder() {
               <ArrowLeft className="w-4 h-4" />
               <span>Back to Exams</span>
             </button>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-bold text-slate-900 truncate">{selectedExam.title} ({questions.length} Qs)</span>
+              <span className="px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-[11px] font-semibold">
+                Visible to: All {selectedExam.class_level} arms
+              </span>
               <button
                 type="button"
                 onClick={async () => {
-                  await handleTogglePublish(selectedExam);
-                  setSelectedExam((prev) => prev ? { ...prev, status: prev.status === 'published' ? 'draft' : 'published' } : prev);
+                  const ok = await handleTogglePublish(selectedExam);
+                  if (ok) {
+                    setSelectedExam((prev) => prev ? { ...prev, status: prev.status === 'published' ? 'draft' : 'published' } : prev);
+                  }
                 }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
                   selectedExam.status === 'published'
@@ -926,7 +946,7 @@ export function AcademicCbtBuilder() {
                 />
                 <div className="flex gap-2">
                   <select value={aiCount} onChange={(e) => setAiCount(Number(e.target.value))} className="px-2.5 py-2 rounded-lg bg-white border border-slate-200 text-xs font-semibold">
-                    {[5, 10, 15, 20, 30, 40, 50, 60].map((c) => (
+                    {[5, 10, 15, 20, 30, 40, 50, 60, 80, 100].map((c) => (
                       <option key={c} value={c}>{c} Qs</option>
                     ))}
                   </select>

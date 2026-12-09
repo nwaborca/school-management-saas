@@ -14,6 +14,7 @@ import EnrollStudentForm from '@/components/EnrollStudentForm';
 import StaffAttendanceQROverlay from '@/components/StaffAttendanceQROverlay';
 import { ModuleLockedBanner } from '@/components/ModuleLockedBanner';
 import { AdminStudentAttendanceTab } from '@/components/AdminStudentAttendanceTab';
+import { AdminCbtResultsPanel } from '@/components/AdminCbtResultsPanel';
 import { isModuleEnabled } from '@/lib/modules';
 import { isAutoClosedAt4PM } from '@/lib/autoClockout';
 import {
@@ -851,6 +852,22 @@ export default function AdminHubPage() {
                   }).length} Today
                 </span>
               </button>
+
+              {currentSchool?.enabled_modules?.cbt_exams === true && (
+                <button
+                  onClick={() => setActiveTab('cbt' as any)}
+                  className={`w-full text-left px-3 py-2.5 rounded-lg text-xs font-medium flex items-center justify-between transition cursor-pointer ${
+                    (activeTab as string) === 'cbt'
+                      ? 'bg-blue-50 text-blue-700 font-semibold'
+                      : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 truncate">
+                    <FileText className="w-4 h-4 shrink-0 text-blue-600" />
+                    <span className="truncate">CBT Exams &amp; Results</span>
+                  </div>
+                </button>
+              )}
 
               <button
                 onClick={() => {
@@ -1924,6 +1941,9 @@ export default function AdminHubPage() {
         )}
         {(activeTab as string) === 'student-attendance' && currentSchool?.enabled_modules?.student_attendance === true && (
           <AdminStudentAttendanceTab />
+        )}
+        {(activeTab as string) === 'cbt' && currentSchool?.enabled_modules?.cbt_exams === true && (
+          <AdminCbtResultsPanel />
         )}
 
         {activeTab === 'attendance' && isModuleEnabled(currentSchool, 'staff_qr_attendance') && (

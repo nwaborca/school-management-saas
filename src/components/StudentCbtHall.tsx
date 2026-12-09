@@ -39,6 +39,7 @@ export function StudentCbtHall({ studentId, classLevel }: StudentCbtHallProps) {
   const [practiceSubject, setPracticeSubject] = useState<string>(
     inferredStandard === 'COMMON_ENTRANCE' ? 'Mathematics' : inferredStandard === 'BECE' ? 'Basic Science' : 'Use of English'
   );
+  const [practiceTopic, setPracticeTopic] = useState<string>('');
   const [practiceCount, setPracticeCount] = useState<number>(15);
   const [startingPractice, setStartingPractice] = useState(false);
   const [practiceError, setPracticeError] = useState<string | null>(null);
@@ -55,6 +56,12 @@ export function StudentCbtHall({ studentId, classLevel }: StudentCbtHallProps) {
   const [showGrid, setShowGrid] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [reviewMode, setReviewMode] = useState(false);
+  const [malpracticeWarning, setMalpracticeWarning] = useState<string | null>(null);
+  const [optionMap, setOptionMap] = useState<Record<string, Record<'A' | 'B' | 'C' | 'D', 'A' | 'B' | 'C' | 'D'>>>({});
+  const [reviewFilter, setReviewFilter] = useState<'missed' | 'all'>('missed');
+  const [aiExplanations, setAiExplanations] = useState<Record<string, string>>({});
+  const [explainingId, setExplainingId] = useState<string | null>(null);
+  const [copiedSummary, setCopiedSummary] = useState(false);
 
   const loadLobby = useCallback(async () => {
     if (!schoolId || !studentId) return;
@@ -107,6 +114,7 @@ export function StudentCbtHall({ studentId, classLevel }: StudentCbtHallProps) {
           class_level: classLevel,
           exam_standard: practiceStandard,
           subject: practiceSubject,
+          topic: practiceTopic.trim() || undefined,
           question_count: practiceCount,
         }),
       });
@@ -162,20 +170,59 @@ export function StudentCbtHall({ studentId, classLevel }: StudentCbtHallProps) {
     const startData = await startRes.json();
     const attempt = startData.attempt;
 
-    // Restore from localStorage if available
+    const draftKey = `aegis_cbt_draft_${exam.id}_${studentId}`;
     let savedAnswers: Record<string, 'A' | 'B' | 'C' | 'D'> = attempt?.answers || {};
+    let savedSeconds: number | null = null;
     try {
-      const local = localStorage.getItem(`aegis_cbt_${exam.id}_${studentId}`);
-      if (local) {
-        const parsed = JSON.parse(local);
-        if (parsed && typeof parsed === 'object') savedAnswers = { ...savedAnswers, ...parsed };
+      const draftRaw = localStorage.getItem(draftKey);
+      if (draftRaw) {
+        const parsed = JSON.parse(draftRaw);
+        if (parsed?.answers && typeof parsed.answers === 'object') {
+          savedAnswers = { ...savedAnswers, ...parsed.answers };
+        }
+        if (typeof parsed?.secondsLeft === 'number' && parsed.secondsLeft > 0) {
+          savedSeconds = parsed.secondsLeft;
+        }
       }
     } catch {}
+
+    // Seed-shuffle question order & A/B/C/D options for official exams
+    let finalQs = qs;
+    const nextOptionMap: Record<string, Record<'A' | 'B' | 'C' | 'D', 'A' | 'B' | 'C' | 'D'>> = {};
+    if (exam.assessment_slot !== 'none' && qs.length > 0) {
+      const seedStr = `${attempt?.id || exam.id}_${studentId}`;
+      let seed = 0;
+      for (let i = 0; i < seedStr.length; i++) seed = (seed * 31 + seedStr.charCodeAt(i)) >>> 0;
+      const rand = () => {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        return seed / 4294967296;
+      };
+      finalQs = [...qs].sort(() => rand() - 0.5).map((q: any) => {
+        const keys: ('A' | 'B' | 'C' | 'D')[] = ['A', 'B', 'C', 'D'];
+        const shuffledKeys = [...keys].sort(() => rand() - 0.5);
+        const map: Record<'A' | 'B' | 'C' | 'D', 'A' | 'B' | 'C' | 'D'> = {
+          A: shuffledKeys[0],
+          B: shuffledKeys[1],
+          C: shuffledKeys[2],
+          D: shuffledKeys[3],
+        };
+        nextOptionMap[q.id] = map;
+        return {
+          ...q,
+          option_a: q[`option_${map.A.toLowerCase()}`],
+          option_b: q[`option_${map.B.toLowerCase()}`],
+          option_c: q[`option_${map.C.toLowerCase()}`],
+          option_d: q[`option_${map.D.toLowerCase()}`],
+        };
+      });
+    }
+    setQuestions(finalQs);
+    setOptionMap(nextOptionMap);
 
     const elapsedSec = attempt?.started_at
       ? Math.floor((Date.now() - new Date(attempt.started_at).getTime()) / 1000)
       : 0;
-    const remaining = Math.max(0, exam.duration_minutes * 60 - elapsedSec);
+    const remaining = savedSeconds !== null ? savedSeconds : Math.max(0, exam.duration_minutes * 60 - elapsedSec);
 
     setActiveExam(exam);
     setActiveAttempt(attempt);
@@ -188,10 +235,20 @@ export function StudentCbtHall({ studentId, classLevel }: StudentCbtHallProps) {
   };
 
   const handleSubmitExam = useCallback(
-    async (timedOut = false) => {
+    async (timedOut = false, forcedStrikes?: number) => {
       if (!schoolId || !activeExam || !activeAttempt || submitting) return;
       setSubmitting(true);
       try {
+        const canonicalAnswers: Record<string, any> = {};
+        for (const [qId, picked] of Object.entries(answers)) {
+          const map = optionMap[qId];
+          canonicalAnswers[qId] = map ? map[picked] : picked;
+        }
+        const strikes = forcedStrikes ?? tabSwitches;
+        if (strikes > 0) {
+          canonicalAnswers.__malpractice_strikes = strikes;
+        }
+
         const res = await fetch('/api/cbt', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -200,8 +257,8 @@ export function StudentCbtHall({ studentId, classLevel }: StudentCbtHallProps) {
             schoolId,
             examId: activeExam.id,
             attemptId: activeAttempt.id,
-            answers,
-            tabSwitches,
+            answers: canonicalAnswers,
+            tabSwitches: strikes,
             timedOut,
           }),
         });
@@ -209,8 +266,13 @@ export function StudentCbtHall({ studentId, classLevel }: StudentCbtHallProps) {
         if (data.attempt) {
           try {
             localStorage.removeItem(storageKey);
+            localStorage.removeItem(`aegis_cbt_draft_${activeExam.id}_${studentId}`);
           } catch {}
+          setAnswers(canonicalAnswers);
+          setOptionMap({});
           setActiveAttempt(data.attempt);
+          const pct = data.attempt.total_marks > 0 ? Math.round((data.attempt.score / data.attempt.total_marks) * 100) : 0;
+          setReviewFilter(pct < 100 ? 'missed' : 'all');
           setReviewMode(true);
           await loadLobby();
         }
@@ -218,8 +280,33 @@ export function StudentCbtHall({ studentId, classLevel }: StudentCbtHallProps) {
         setSubmitting(false);
       }
     },
-    [schoolId, activeExam, activeAttempt, answers, tabSwitches, submitting, storageKey, loadLobby]
+    [schoolId, activeExam, activeAttempt, answers, optionMap, tabSwitches, submitting, storageKey, studentId, loadLobby]
   );
+
+  // Anti-Malpractice Shield for Official Exams
+  useEffect(() => {
+    if (!activeExam || reviewMode || activeExam.assessment_slot === 'none') return;
+    const handleViolation = () => {
+      if (document.visibilityState === 'hidden' || !document.hasFocus()) {
+        setTabSwitches((prev) => {
+          const next = prev + 1;
+          if (next >= 3) {
+            setMalpracticeWarning(null);
+            handleSubmitExam(false, next);
+          } else {
+            setMalpracticeWarning(`Warning ${next}/2: Leaving the exam screen is logged. Strike 3 will auto-submit your exam.`);
+          }
+          return next;
+        });
+      }
+    };
+    document.addEventListener('visibilitychange', handleViolation);
+    window.addEventListener('blur', handleViolation);
+    return () => {
+      document.removeEventListener('visibilitychange', handleViolation);
+      window.removeEventListener('blur', handleViolation);
+    };
+  }, [activeExam, reviewMode, handleSubmitExam]);
 
   // Countdown timer
   useEffect(() => {
@@ -249,9 +336,12 @@ export function StudentCbtHall({ studentId, classLevel }: StudentCbtHallProps) {
   const handleSelectOption = (questionId: string, option: 'A' | 'B' | 'C' | 'D') => {
     const next = { ...answers, [questionId]: option };
     setAnswers(next);
-    if (storageKey) {
+    if (activeExam) {
       try {
-        localStorage.setItem(storageKey, JSON.stringify(next));
+        localStorage.setItem(
+          `aegis_cbt_draft_${activeExam.id}_${studentId}`,
+          JSON.stringify({ answers: next, secondsLeft })
+        );
       } catch {}
     }
   };
@@ -273,6 +363,100 @@ export function StudentCbtHall({ studentId, classLevel }: StudentCbtHallProps) {
   if (activeExam && reviewMode && activeAttempt) {
     const pct = activeAttempt.total_marks > 0 ? Math.round((activeAttempt.score / activeAttempt.total_marks) * 100) : 0;
     const subjectScores = activeAttempt.subject_scores || {};
+    const missedQuestions = questions.filter((q) => answers[q.id] !== q.correct_option);
+    const displayedQuestions = reviewFilter === 'missed' ? missedQuestions : questions;
+    const isMultiSubject = Object.keys(subjectScores).length > 1;
+    const jambAggregate = isMultiSubject
+      ? Object.values(subjectScores).reduce(
+          (acc: number, v: any) => acc + (v.total > 0 ? Math.round((v.score / v.total) * 100) : 0),
+          0
+        )
+      : null;
+
+    const handleExplainSimpler = async (q: any) => {
+      if (explainingId) return;
+      setExplainingId(q.id);
+      try {
+        const res = await fetch('/api/cbt/explain', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            question_text: q.question_text,
+            option_a: q.option_a,
+            option_b: q.option_b,
+            option_c: q.option_c,
+            option_d: q.option_d,
+            correct_option: q.correct_option,
+            student_answer: answers[q.id] || 'Skipped',
+            subject: q.subject || activeExam.subject,
+          }),
+        });
+        const data = await res.json();
+        if (res.ok && data.explanation) {
+          setAiExplanations((prev) => ({ ...prev, [q.id]: data.explanation }));
+        }
+      } finally {
+        setExplainingId(null);
+      }
+    };
+
+    const handleRetakeMissed = () => {
+      if (missedQuestions.length === 0) return;
+      setQuestions(missedQuestions);
+      setAnswers({});
+      setOptionMap({});
+      setSecondsLeft(Math.max(10, missedQuestions.length) * 60);
+      setCurrentIdx(0);
+      setActiveSubject('ALL');
+      setReviewMode(false);
+    };
+
+    const handleAiWeaknessDrill = async () => {
+      if (!schoolId || !studentId || missedQuestions.length === 0 || startingPractice) return;
+      setStartingPractice(true);
+      try {
+        const weakTopics = missedQuestions.slice(0, 6).map((q) => `${q.subject || activeExam.subject}: ${q.question_text.slice(0, 80)}`);
+        const res = await fetch('/api/cbt/practice', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            school_id: schoolId,
+            student_id: studentId,
+            class_level: classLevel,
+            exam_standard: activeExam.exam_standard || practiceStandard,
+            subject: missedQuestions[0]?.subject || activeExam.subject.split(',')[0]?.trim() || practiceSubject,
+            weak_topics: weakTopics,
+            question_count: 15,
+          }),
+        });
+        const data = await res.json();
+        if (res.ok && data.exam) {
+          setActiveExam(data.exam);
+          setQuestions(data.questions || []);
+          setActiveAttempt(data.attempt);
+          setAnswers({});
+          setOptionMap({});
+          setSecondsLeft((data.exam?.duration_minutes || 15) * 60);
+          setCurrentIdx(0);
+          setActiveSubject('ALL');
+          setReviewMode(false);
+        }
+      } finally {
+        setStartingPractice(false);
+      }
+    };
+
+    const handleCopySummary = () => {
+      const lines = [
+        `*CBT Result: ${activeExam.title}*`,
+        `Score: ${activeAttempt.score}/${activeAttempt.total_marks} (${pct}%)${jambAggregate !== null ? ` • Aggregate: ${jambAggregate}/400` : ''}`,
+        `Missed Questions: ${missedQuestions.length}`,
+        ...missedQuestions.slice(0, 5).map((q, idx) => `${idx + 1}. ${q.question_text.slice(0, 70)}... (Ans: ${q.correct_option})`),
+      ];
+      navigator.clipboard.writeText(lines.join('\n'));
+      setCopiedSummary(true);
+      setTimeout(() => setCopiedSummary(false), 2500);
+    };
 
     return (
       <div className="space-y-4">
@@ -297,38 +481,128 @@ export function StudentCbtHall({ studentId, classLevel }: StudentCbtHallProps) {
           <p className="text-3xl font-extrabold text-blue-700 tabular-nums">
             {activeAttempt.score} / {activeAttempt.total_marks} <span className="text-base text-slate-500">({pct}%)</span>
           </p>
+          {jambAggregate !== null && (
+            <p className="text-xs font-bold text-emerald-700 bg-emerald-50 inline-block px-3 py-1 rounded-full border border-emerald-200">
+              JAMB Aggregate: {jambAggregate} / 400
+            </p>
+          )}
 
-          {Object.keys(subjectScores).length > 1 && (
+          {isMultiSubject && (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2">
-              {Object.entries(subjectScores).map(([subj, val]: [string, any]) => (
-                <div key={subj} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-                  <p className="text-[11px] font-semibold text-slate-500 truncate">{subj}</p>
-                  <p className="text-sm font-bold text-slate-900 tabular-nums">
-                    {val.score} / {val.total}
-                  </p>
-                </div>
-              ))}
+              {Object.entries(subjectScores).map(([subj, val]: [string, any]) => {
+                const scaled100 = val.total > 0 ? Math.round((val.score / val.total) * 100) : 0;
+                return (
+                  <div key={subj} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                    <p className="text-[11px] font-semibold text-slate-500 truncate">{subj}</p>
+                    <p className="text-sm font-bold text-slate-900 tabular-nums">
+                      {val.score}/{val.total} <span className="text-[11px] text-blue-600">({scaled100}/100)</span>
+                    </p>
+                  </div>
+                );
+              })}
             </div>
           )}
+
+          {/* Mistake Mastery Action Buttons */}
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+            {missedQuestions.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleRetakeMissed}
+                  className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer"
+                >
+                  Retake Missed Questions ({missedQuestions.length})
+                </button>
+                <button
+                  type="button"
+                  disabled={startingPractice}
+                  onClick={handleAiWeaknessDrill}
+                  className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold cursor-pointer"
+                >
+                  {startingPractice ? 'Generating Drill...' : 'AI Weakness Drill (15 Qs)'}
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={handleCopySummary}
+              className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold cursor-pointer"
+            >
+              {copiedSummary ? 'Copied Summary!' : 'Copy Result & Mistake Summary'}
+            </button>
+          </div>
         </div>
 
         {activeExam.show_review_after_submit && (
-          <div className="space-y-2.5">
-            {questions.map((q, i) => {
-              const chosen = answers[q.id];
-              const isCorrect = chosen === q.correct_option;
-              return (
-                <div key={q.id} className="p-4 rounded-xl bg-white border border-slate-200 space-y-1.5">
-                  <p className="text-xs font-bold text-slate-900">
-                    {i + 1}. {q.question_text}
-                  </p>
-                  <p className={`text-xs font-semibold ${isCorrect ? 'text-emerald-700' : 'text-rose-600'}`}>
-                    Your Answer: {chosen || 'Skipped'} • Correct: {q.correct_option}
-                  </p>
-                  {q.explanation && <p className="text-[11px] text-slate-500">{q.explanation}</p>}
-                </div>
-              );
-            })}
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setReviewFilter('missed')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
+                  reviewFilter === 'missed' ? 'bg-rose-600 text-white' : 'bg-white border border-slate-200 text-slate-700'
+                }`}
+              >
+                Missed Questions Only ({missedQuestions.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setReviewFilter('all')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ${
+                  reviewFilter === 'all' ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-700'
+                }`}
+              >
+                All Questions ({questions.length})
+              </button>
+            </div>
+
+            {displayedQuestions.length === 0 ? (
+              <div className="p-6 rounded-xl bg-emerald-50 border border-emerald-200 text-center text-xs font-bold text-emerald-700">
+                Perfect score! You answered every question correctly.
+              </div>
+            ) : (
+              displayedQuestions.map((q, i) => {
+                const chosen = answers[q.id];
+                const isCorrect = chosen === q.correct_option;
+                return (
+                  <div key={q.id} className="p-4 rounded-xl bg-white border border-slate-200 space-y-2">
+                    <p className="text-xs font-bold text-slate-900">
+                      {i + 1}. {q.question_text}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-3 text-xs font-semibold">
+                      <span className={isCorrect ? 'text-emerald-700' : 'text-rose-600'}>
+                        Your Answer: {chosen || 'Skipped'}
+                      </span>
+                      <span className="text-emerald-700">Correct Answer: {q.correct_option}</span>
+                    </div>
+                    {q.explanation && (
+                      <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-700">
+                        <span className="font-bold text-slate-900">Step-by-Step Explanation: </span>
+                        {q.explanation}
+                      </div>
+                    )}
+                    {!isCorrect && (
+                      <div className="pt-1 space-y-2">
+                        <button
+                          type="button"
+                          disabled={explainingId === q.id}
+                          onClick={() => handleExplainSimpler(q)}
+                          className="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-bold cursor-pointer disabled:opacity-60"
+                        >
+                          {explainingId === q.id ? 'Thinking...' : 'Explain Simpler / Show Example'}
+                        </button>
+                        {aiExplanations[q.id] && (
+                          <div className="p-3 rounded-lg bg-blue-50/70 border border-blue-200 text-xs text-slate-800 whitespace-pre-line">
+                            {aiExplanations[q.id]}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
           </div>
         )}
       </div>
@@ -556,6 +830,13 @@ export function StudentCbtHall({ studentId, classLevel }: StudentCbtHallProps) {
               <option key={c} value={c}>{c} Qs</option>
             ))}
           </select>
+          <input
+            type="text"
+            value={practiceTopic}
+            onChange={(e) => setPracticeTopic(e.target.value)}
+            placeholder="Optional Topic (e.g. Calculus)"
+            className="px-3 py-2 rounded-xl bg-white text-slate-900 text-xs font-semibold focus:outline-none sm:w-44"
+          />
           <button
             type="button"
             disabled={startingPractice}

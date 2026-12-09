@@ -150,6 +150,7 @@ export function AcademicCbtBuilder() {
   // Vault State
   const [vaultStandard, setVaultStandard] = useState('WAEC');
   const [vaultSubject, setVaultSubject] = useState('ALL');
+  const [vaultBatchSize, setVaultBatchSize] = useState<number>(15);
   const [vaultQuestions, setVaultQuestions] = useState<any[]>([]);
   const [selectedVaultIds, setSelectedVaultIds] = useState<Record<string, boolean>>({});
   const [loadingVault, setLoadingVault] = useState(false);
@@ -333,7 +334,7 @@ export function AcademicCbtBuilder() {
       const params = new URLSearchParams({
         exam_standard: vaultStandard,
         subject: vaultSubject,
-        limit: '50',
+        limit: String(vaultBatchSize),
       });
       if (forceLive) params.set('force_live', 'true');
       const res = await fetch(`/api/cbt/bank?${params.toString()}`);
@@ -787,25 +788,58 @@ export function AcademicCbtBuilder() {
                     ))}
                   </select>
                   {['JAMB', 'WAEC', 'NECO'].includes(vaultStandard) && vaultSubject !== 'ALL' && (
-                    <button
-                      type="button"
-                      disabled={loadingVault}
-                      onClick={() => loadVault(true)}
-                      className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
-                    >
-                      <RefreshCw className={`w-3.5 h-3.5 ${loadingVault ? 'animate-spin' : ''}`} />
-                      <span>Fetch Live (ALOC)</span>
-                    </button>
+                    <>
+                      <select
+                        value={vaultBatchSize}
+                        onChange={(e) => setVaultBatchSize(Number(e.target.value))}
+                        className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold"
+                      >
+                        {[15, 30, 45, 60].map((size) => (
+                          <option key={size} value={size}>{size} Qs</option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={loadingVault}
+                        onClick={() => loadVault(true)}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${loadingVault ? 'animate-spin' : ''}`} />
+                        <span>Fetch Live (ALOC)</span>
+                      </button>
+                    </>
                   )}
                 </div>
-                <button
-                  type="button"
-                  disabled={Object.values(selectedVaultIds).filter(Boolean).length === 0 || savingQuestions}
-                  onClick={handleImportVault}
-                  className="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
-                >
-                  Import Selected ({Object.values(selectedVaultIds).filter(Boolean).length})
-                </button>
+                <div className="flex items-center gap-2">
+                  {vaultQuestions.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const allSelected = vaultQuestions.every((vq) => selectedVaultIds[vq.id]);
+                        if (allSelected) {
+                          setSelectedVaultIds({});
+                        } else {
+                          const next: Record<string, boolean> = {};
+                          vaultQuestions.forEach((vq) => {
+                            next[vq.id] = true;
+                          });
+                          setSelectedVaultIds(next);
+                        }
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
+                    >
+                      {vaultQuestions.every((vq) => selectedVaultIds[vq.id]) ? 'Clear' : 'Select All'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={Object.values(selectedVaultIds).filter(Boolean).length === 0 || savingQuestions}
+                    onClick={handleImportVault}
+                    className="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+                  >
+                    Import Selected ({Object.values(selectedVaultIds).filter(Boolean).length})
+                  </button>
+                </div>
               </div>
 
               {vaultStatus && (
@@ -826,22 +860,42 @@ export function AcademicCbtBuilder() {
                 <p className="text-xs text-slate-500 py-4 text-center">No vault questions found for this filter.</p>
               ) : (
                 <div className="max-h-72 overflow-y-auto space-y-2 pr-1">
-                  {vaultQuestions.map((vq) => (
-                    <label key={vq.id} className="flex items-start gap-2.5 p-3 rounded-lg bg-white border border-slate-200 cursor-pointer hover:border-blue-300">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(selectedVaultIds[vq.id])}
-                        onChange={(e) => setSelectedVaultIds((prev) => ({ ...prev, [vq.id]: e.target.checked }))}
-                        className="mt-1"
-                      />
-                      <div className="min-w-0">
-                        <p className="text-xs font-semibold text-slate-900">{vq.question_text}</p>
-                        <p className="text-[11px] text-slate-500 mt-0.5">
-                          {vq.exam_standard} • {vq.subject} • Ans: {vq.correct_option}
-                        </p>
+                  {vaultQuestions.map((vq) => {
+                    const isChecked = Boolean(selectedVaultIds[vq.id]);
+                    return (
+                      <div
+                        key={vq.id}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => setSelectedVaultIds((prev) => ({ ...prev, [vq.id]: !prev[vq.id] }))}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setSelectedVaultIds((prev) => ({ ...prev, [vq.id]: !prev[vq.id] }));
+                          }
+                        }}
+                        className={`flex items-start gap-2.5 p-3 rounded-lg border cursor-pointer select-none transition ${
+                          isChecked
+                            ? 'bg-blue-50/70 border-blue-400'
+                            : 'bg-white border-slate-200 hover:border-blue-300'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={(e) => setSelectedVaultIds((prev) => ({ ...prev, [vq.id]: e.target.checked }))}
+                          className="mt-1 cursor-pointer"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-slate-900">{vq.question_text}</p>
+                          <p className="text-[11px] text-slate-500 mt-0.5">
+                            {vq.exam_standard} • {vq.subject} • Ans: {vq.correct_option}
+                          </p>
+                        </div>
                       </div>
-                    </label>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -872,7 +926,7 @@ export function AcademicCbtBuilder() {
                 />
                 <div className="flex gap-2">
                   <select value={aiCount} onChange={(e) => setAiCount(Number(e.target.value))} className="px-2.5 py-2 rounded-lg bg-white border border-slate-200 text-xs font-semibold">
-                    {[5, 10, 15, 20].map((c) => (
+                    {[5, 10, 15, 20, 30, 40, 50, 60].map((c) => (
                       <option key={c} value={c}>{c} Qs</option>
                     ))}
                   </select>

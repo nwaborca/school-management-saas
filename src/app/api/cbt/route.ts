@@ -32,11 +32,30 @@ export async function GET(req: NextRequest) {
         .eq('school_id', schoolId)
         .order('created_at', { ascending: false });
 
-      if (classLevel) query = query.eq('class_level', classLevel);
       if (status) query = query.eq('status', status);
 
-      const { data: exams, error } = await query;
+      const { data: rawExams, error } = await query;
       if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+      let exams = rawExams || [];
+      if (classLevel) {
+        const baseClass = classLevel.replace(/\s+(?:Arm\s+[A-Z0-9]+|[A-Z])$/i, '').trim();
+        exams = exams.filter((e: any) => {
+          const examClass = String(e.class_level || '').trim();
+          return (
+            examClass === classLevel ||
+            (baseClass && examClass === baseClass) ||
+            examClass === 'ALL' ||
+            examClass === 'All Classes'
+          );
+        });
+      }
+
+      if (status === 'published') {
+        exams = exams.filter(
+          (e: any) => !(e.assessment_slot === 'none' && typeof e.title === 'string' && e.title.trim().endsWith('Practice'))
+        );
+      }
 
       // Also fetch question counts per exam
       const examIds = (exams || []).map((e: any) => e.id);

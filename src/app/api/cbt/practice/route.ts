@@ -35,30 +35,104 @@ export async function POST(req: NextRequest) {
     }
 
     const examStandard = explicitStandard || inferExamStandard(classLevel || '');
-    const questionCount = Math.min(Math.max(Number(rawCount) || 15, 5), 30);
+    const questionCount = Math.min(Math.max(Number(rawCount) || 15, 5), 60);
 
     // 1. Query platform_question_bank
-    let { data: bankRows } = await supabase
+    const { data: bankRows } = await supabase
       .from('platform_question_bank')
       .select('*')
       .eq('exam_standard', examStandard)
       .ilike('subject', `%${subject}%`)
-      .limit(40);
+      .limit(Math.max(questionCount, 60));
 
     let pool = bankRows || [];
 
-    // 2. If fewer than 10 matching questions exist for JAMB/WAEC/NECO, trigger /api/cbt/bank ALOC live fetch
-    if (pool.length < 10 && ['JAMB', 'WAEC', 'NECO'].includes(examStandard)) {
+    // 2. If fewer than questionCount matching questions exist for JAMB/WAEC/NECO, fetch directly from ALOC Station v1
+    const apiKey = process.env.ALOC_API_KEY || process.env.ALOC_ACCESS_TOKEN;
+    if (pool.length < questionCount && ['JAMB', 'WAEC', 'NECO'].includes(examStandard) && apiKey) {
       try {
-        const origin = req.nextUrl.origin;
-        const bankRes = await fetch(
-          `${origin}/api/cbt/bank?exam_standard=${encodeURIComponent(examStandard)}&subject=${encodeURIComponent(subject)}&limit=20&force_live=true`,
-          { cache: 'no-store' }
+        const examTypeMap: Record<string, string> = { JAMB: 'jamb', WAEC: 'waec', NECO: 'neco' };
+        const examType = examTypeMap[examStandard] || 'jamb';
+        const rawSubj = subject.trim().toLowerCase();
+        const subjectSlug = rawSubj.includes('english')
+          ? rawSubj.includes('literature')
+            ? 'literature'
+            : 'english'
+          : rawSubj.includes('christian')
+          ? 'crk'
+          : rawSubj.includes('accounting')
+          ? 'accounting'
+          : rawSubj.includes('agricultural')
+          ? 'agriculture'
+          : rawSubj;
+
+        const batchCount = Math.min(4, Math.max(1, Math.ceil(questionCount / 15)));
+        const v1Url = `https://dev.aloc.com.ng/api/v1/questions?subject=${encodeURIComponent(subjectSlug)}&examType=${examType}&limit=15`;
+
+        const responses = await Promise.all(
+          Array.from({ length: batchCount }).map(() =>
+            fetch(v1Url, {
+              headers: { 'X-API-Key': apiKey, Accept: 'application/json' },
+              cache: 'no-store',
+            }).catch(() => null)
+          )
         );
-        if (bankRes.ok) {
-          const bankJson = await bankRes.json();
-          if (Array.isArray(bankJson.questions) && bankJson.questions.length > 0) {
-            pool = bankJson.questions;
+
+        const normalized: any[] = [];
+        for (const res of responses) {
+          if (!res || !res.ok) continue;
+          const json = await res.json().catch(() => null);
+          const rawItems = Array.isArray(json?.data) ? json.data : json?.data ? [json.data] : [];
+          for (const item of rawItems) {
+            const baseText = item.text || item.question || '';
+            const questionText =
+              item.hasPassage && item.section ? `${item.section}\n\n${baseText}` : baseText;
+            const opts = item.options || item.option || {};
+            const correct = String(item.correct_answer || item.answer || 'A').trim().charAt(0).toUpperCase();
+            if (!questionText || !opts.a || !opts.b || !opts.c || !opts.d) continue;
+            normalized.push({
+              exam_standard: examStandard,
+              subject: subject.trim(),
+              exam_year: String(item.examyear || item.year || '2024'),
+              topic: item.topic || 'Past Question',
+              difficulty: 'medium',
+              question_text: questionText,
+              option_a: String(opts.a),
+              option_b: String(opts.b),
+              option_c: String(opts.c),
+              option_d: String(opts.d),
+              correct_option: ['A', 'B', 'C', 'D'].includes(correct) ? correct : 'A',
+              explanation: item.explanation || item.solution || null,
+            });
+          }
+        }
+
+        if (normalized.length > 0) {
+          const uniqueMap = new Map<string, any>();
+          for (const n of normalized) {
+            if (!uniqueMap.has(n.question_text)) uniqueMap.set(n.question_text, n);
+          }
+          const uniqueList = Array.from(uniqueMap.values());
+          const texts = uniqueList.map((n) => n.question_text);
+          const { data: existingRows } = await supabase
+            .from('platform_question_bank')
+            .select('question_text')
+            .in('question_text', texts);
+          const existingSet = new Set((existingRows || []).map((r: any) => r.question_text));
+          const toInsert = uniqueList.filter((n) => !existingSet.has(n.question_text));
+
+          if (toInsert.length > 0) {
+            await supabase.from('platform_question_bank').insert(toInsert);
+          }
+
+          const { data: refreshedRows } = await supabase
+            .from('platform_question_bank')
+            .select('*')
+            .eq('exam_standard', examStandard)
+            .ilike('subject', `%${subject}%`)
+            .limit(Math.max(questionCount, 60));
+          if (refreshedRows && refreshedRows.length > 0) {
+            pool = refreshedRows;
           }
         }
       } catch {}

@@ -39,6 +39,7 @@ export function StudentCbtHall({ studentId, classLevel }: StudentCbtHallProps) {
   const [practiceSubject, setPracticeSubject] = useState<string>(
     inferredStandard === 'COMMON_ENTRANCE' ? 'Mathematics' : inferredStandard === 'BECE' ? 'Basic Science' : 'Use of English'
   );
+  const [practiceCount, setPracticeCount] = useState<number>(15);
   const [startingPractice, setStartingPractice] = useState(false);
   const [practiceError, setPracticeError] = useState<string | null>(null);
 
@@ -60,16 +61,17 @@ export function StudentCbtHall({ studentId, classLevel }: StudentCbtHallProps) {
     setLoading(true);
     try {
       const [exRes, attRes] = await Promise.all([
-        fetch(`/api/cbt?action=exams&schoolId=${encodeURIComponent(schoolId)}&status=published`),
+        fetch(
+          `/api/cbt?action=exams&schoolId=${encodeURIComponent(schoolId)}&status=published${
+            classLevel ? `&classLevel=${encodeURIComponent(classLevel)}` : ''
+          }`
+        ),
         fetch(`/api/cbt?action=attempts&schoolId=${encodeURIComponent(schoolId)}&studentId=${encodeURIComponent(studentId)}`),
       ]);
       const exData = await exRes.json();
       const attData = await attRes.json();
 
-      const matchingExams = (exData.exams || []).filter(
-        (e: any) => !classLevel || e.class_level === classLevel
-      );
-      setExams(matchingExams);
+      setExams(exData.exams || []);
 
       const attMap: Record<string, any> = {};
       (attData.attempts || []).forEach((a: any) => {
@@ -102,7 +104,7 @@ export function StudentCbtHall({ studentId, classLevel }: StudentCbtHallProps) {
           class_level: classLevel,
           exam_standard: practiceStandard,
           subject: practiceSubject,
-          question_count: 15,
+          question_count: practiceCount,
         }),
       });
       const data = await res.json();
@@ -542,13 +544,22 @@ export function StudentCbtHall({ studentId, classLevel }: StudentCbtHallProps) {
               <option key={s} value={s}>{s}</option>
             ))}
           </select>
+          <select
+            value={practiceCount}
+            onChange={(e) => setPracticeCount(Number(e.target.value))}
+            className="px-3 py-2 rounded-xl bg-white text-slate-900 text-xs font-semibold focus:outline-none sm:w-28"
+          >
+            {[15, 20, 30, 40, 50, 60].map((c) => (
+              <option key={c} value={c}>{c} Qs</option>
+            ))}
+          </select>
           <button
             type="button"
             disabled={startingPractice}
             onClick={handleStartPractice}
             className="px-4 py-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-extrabold cursor-pointer disabled:opacity-60 whitespace-nowrap"
           >
-            {startingPractice ? 'Preparing Drill...' : 'Start 15-Q Practice Drill'}
+            {startingPractice ? 'Preparing Drill...' : `Start ${practiceCount}-Q Practice Drill`}
           </button>
         </div>
         {practiceError && <p className="text-xs text-amber-200 font-semibold">{practiceError}</p>}

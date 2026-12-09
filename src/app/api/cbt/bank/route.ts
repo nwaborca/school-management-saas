@@ -115,26 +115,44 @@ export async function GET(req: NextRequest) {
               })
               .filter(Boolean);
 
-          // 1. Try ALOC Station v1 (max limit=15)
+          // 1. Try ALOC Station v1 (max limit=15 per call; batch when limit > 15)
           let v1Url = `https://dev.aloc.com.ng/api/v1/questions?subject=${encodeURIComponent(subjectSlug)}&examType=${examType}&limit=15`;
           if (examYear && examYear !== 'ALL' && examYear.toLowerCase() !== 'all') {
             v1Url += `&year=${encodeURIComponent(examYear)}`;
           }
 
+          const batchCount = Math.min(4, Math.max(1, Math.ceil(limit / 15)));
           let normalized: any[] = [];
           try {
-            const v1Res = await fetch(v1Url, {
-              headers: { 'X-API-Key': apiKey, Accept: 'application/json' },
-              cache: 'no-store',
-            });
-            if (v1Res.ok) {
-              const v1Json = await v1Res.json();
-              const rawItems = Array.isArray(v1Json?.data) ? v1Json.data : v1Json?.data ? [v1Json.data] : [];
-              normalized = normalizeAlocItems(rawItems);
-              if (normalized.length === 0) alocError = 'ALOC v1 returned 0 items';
-            } else {
-              const snippet = (await v1Res.text()).slice(0, 140);
-              alocError = `ALOC v1 HTTP ${v1Res.status}: ${snippet}`;
+            const responses = await Promise.all(
+              Array.from({ length: batchCount }).map(() =>
+                fetch(v1Url, {
+                  headers: { 'X-API-Key': apiKey, Accept: 'application/json' },
+                  cache: 'no-store',
+                })
+              )
+            );
+            const allRaw: any[] = [];
+            let firstErr = '';
+            for (const v1Res of responses) {
+              if (v1Res.ok) {
+                const v1Json = await v1Res.json();
+                const rawItems = Array.isArray(v1Json?.data) ? v1Json.data : v1Json?.data ? [v1Json.data] : [];
+                allRaw.push(...rawItems);
+              } else if (!firstErr) {
+                const snippet = (await v1Res.text()).slice(0, 140);
+                firstErr = `ALOC v1 HTTP ${v1Res.status}: ${snippet}`;
+              }
+            }
+            const uniqueMap = new Map<string, any>();
+            for (const item of normalizeAlocItems(allRaw)) {
+              if (item && !uniqueMap.has(item.question_text)) {
+                uniqueMap.set(item.question_text, item);
+              }
+            }
+            normalized = Array.from(uniqueMap.values());
+            if (normalized.length === 0) {
+              alocError = firstErr || 'ALOC v1 returned 0 items';
             }
           } catch (e: any) {
             alocError = `ALOC v1 error: ${e?.message || 'network error'}`;

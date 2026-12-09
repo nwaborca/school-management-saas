@@ -171,6 +171,7 @@ export function AcademicCbtBuilder() {
   const [comboCustomInput, setComboCustomInput] = useState('');
   const [comboPerSubject, setComboPerSubject] = useState<number | 'JAMB_OFFICIAL'>(15);
   const [comboPreviewTab, setComboPreviewTab] = useState<string>('ALL');
+  const [comboProgress, setComboProgress] = useState<string | null>(null);
 
   // Manual Single Question State
   const [showManualForm, setShowManualForm] = useState(false);
@@ -483,31 +484,46 @@ export function AcademicCbtBuilder() {
     if (comboSubjects.length === 0) return;
     setGeneratingAi(true);
     setComboPreviewTab('ALL');
+    const collected: any[] = [];
     try {
-      const results = await Promise.all(
-        comboSubjects.map(async (subj) => {
+      for (let i = 0; i < comboSubjects.length; i++) {
+        const subj = comboSubjects[i];
+        setComboProgress(`Generating ${subj} (${i + 1}/${comboSubjects.length})... • Completed: ${collected.length} Qs`);
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 35000);
+        try {
           const res = await fetch('/api/cbt/generate', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
+            signal: controller.signal,
             body: JSON.stringify({
               exam_standard: aiStandard,
               subject: subj,
               topic: `${aiStandard} ${subj} Core Syllabus`,
               count: getComboSubjectCount(subj),
+              use_vault_first: true,
             }),
           });
-          if (!res.ok) return [];
-          const data = await res.json();
-          return (data.questions || []).map((q: any) => ({ ...q, subject: subj }));
-        })
-      );
-      const combined = results.flat();
-      if (combined.length === 0) {
-        showToast('Failed to generate combo suite. Verify GEMINI_API_KEY is configured.');
+          if (res.ok) {
+            const data = await res.json();
+            const qs = (data.questions || []).map((q: any) => ({ ...q, subject: subj }));
+            collected.push(...qs);
+            setAiGenerated([...collected]);
+          }
+        } catch {
+          // Keep partial results from completed subjects
+        } finally {
+          clearTimeout(timeoutId);
+        }
       }
-      setAiGenerated(combined);
+      if (collected.length === 0) {
+        showToast('Failed to generate combo suite. Verify GEMINI_API_KEY is configured.');
+      } else {
+        setAiGenerated(collected);
+      }
     } finally {
       setGeneratingAi(false);
+      setComboProgress(null);
     }
   };
 
@@ -1190,6 +1206,11 @@ export function AcademicCbtBuilder() {
                         : `Generate Combo Suite (${comboSubjects.length} × ${comboPerSubject} = ${getComboTotalCount()} Qs)`}
                     </button>
                   </div>
+                  {comboProgress && (
+                    <p className="text-xs font-bold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2 animate-pulse">
+                      {comboProgress}
+                    </p>
+                  )}
                   {comboPerSubject === 'JAMB_OFFICIAL' && comboSubjects.length > 0 && (
                     <p className="text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg px-2.5 py-1.5 inline-block">
                       {comboSubjects.filter((s) => s.toLowerCase().includes('english')).length > 0 ? '60 Eng + ' : ''}

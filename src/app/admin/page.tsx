@@ -6,6 +6,7 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
+import { formatLagosTime, getArrivalTier, getLagosTodayDateString } from '@/lib/attendanceTime';
 import { StudentProfile, formatNaira } from '@/types';
 import { supabase } from '@/lib/supabase';
 import TeacherRegistry from '@/components/TeacherRegistry';
@@ -297,7 +298,7 @@ export default function AdminHubPage() {
   const [todayIsoDate, setTodayIsoDate] = useState<string>('');
 
   useEffect(() => {
-    setTodayIsoDate(new Date().toISOString().split('T')[0]);
+    setTodayIsoDate(getLagosTodayDateString());
   }, []);
 
   // Defensive student resolution helper
@@ -2254,14 +2255,14 @@ export default function AdminHubPage() {
                               <div className="mt-1 space-y-0.5 text-[10px] font-mono">
                                 <p className="text-slate-600">
                                   <span className="text-slate-400">In:</span>{' '}
-                                  {new Date(rec.check_in_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                  {formatLagosTime(rec.check_in_time)}
                                 </p>
                                 <p className={rec.clock_out_time ? 'text-slate-600' : 'text-emerald-600 font-semibold'}>
                                   <span className="text-slate-400 font-normal">Out:</span>{' '}
                                   {rec.clock_out_time
                                     ? autoClosed
-                                      ? '16:00'
-                                      : new Date(rec.clock_out_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                                      ? '04:00 PM'
+                                      : formatLagosTime(rec.clock_out_time)
                                     : 'Active'}
                                 </p>
                               </div>
@@ -2285,18 +2286,25 @@ export default function AdminHubPage() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 bg-white">
-                        {filteredAttendance.map((rec) => (
+                        {filteredAttendance.map((rec) => {
+                          const tier = getArrivalTier(rec.check_in_time);
+                          return (
                           <tr key={rec.id} className="hover:bg-slate-50/80 transition">
                             <td className="px-4 py-3 font-semibold text-slate-900">{rec.teacher_name}</td>
-                            <td className="px-4 py-3 text-slate-600">{new Date(rec.check_in_time).toLocaleDateString()}</td>
-                            <td className="px-4 py-3 font-mono tabular-nums text-slate-800">
-                              {new Date(rec.check_in_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                            <td className="px-4 py-3 text-slate-600">{new Date(rec.check_in_time).toLocaleDateString('en-NG', { timeZone: 'Africa/Lagos' })}</td>
+                            <td className="px-4 py-3 font-mono tabular-nums text-slate-800 whitespace-nowrap">
+                              <span className="inline-flex items-center gap-2">
+                                <span>{formatLagosTime(rec.check_in_time)}</span>
+                                <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-sans font-bold border ${tier.badgeClass}`}>
+                                  {tier.badgeLabel}
+                                </span>
+                              </span>
                             </td>
-                            <td className="px-4 py-3 font-mono tabular-nums text-slate-600">
+                            <td className="px-4 py-3 font-mono tabular-nums text-slate-600 whitespace-nowrap">
                               {rec.clock_out_time ? (
                                 <span className="inline-flex items-center gap-1.5">
                                   <span>
-                                    {new Date(rec.clock_out_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                    {formatLagosTime(rec.clock_out_time)}
                                   </span>
                                   {isAutoClosedAt4PM(rec.clock_out_time) && (
                                     <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-sans font-semibold">
@@ -2309,15 +2317,9 @@ export default function AdminHubPage() {
                               )}
                             </td>
                             <td className="px-4 py-3">
-                              {rec.status === 'PRESENT' ? (
-                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                  Present • On Time
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
-                                  Late Arrival
-                                </span>
-                              )}
+                              <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${tier.badgeClass}`}>
+                                {tier.badgeLabel}
+                              </span>
                             </td>
                             <td className="px-4 py-3 font-mono text-[11px] text-slate-600">
                               {rec.distance_meters !== null && rec.distance_meters !== undefined ? (
@@ -2329,7 +2331,8 @@ export default function AdminHubPage() {
                               )}
                             </td>
                           </tr>
-                        ))}
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>

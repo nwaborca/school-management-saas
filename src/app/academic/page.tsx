@@ -6,6 +6,7 @@ import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react'
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
+import { getArrivalTier } from '@/lib/attendanceTime';
 import { AcademicCbtBuilder } from '@/components/AcademicCbtBuilder';
 import { formatNaira, calculateGradeAndRemark, isEarlyYearsClass, EarlyYearsMastery, EarlyYearsDomainRatings, EarlyYearsCommentary } from '@/types';
 import { calculateHaversineDistance } from '@/lib/geofence';
@@ -663,9 +664,10 @@ export default function AcademicHubPage() {
         });
 
         if (res.success) {
+          const tier = getArrivalTier(new Date());
           setAttendanceNotice({
             type: 'success',
-            message: res.message || 'Clock-in recorded successfully!',
+            message: `${tier.arrival_message} ${res.message || 'Clock-in recorded successfully!'}`,
           });
         } else {
           setAttendanceNotice({

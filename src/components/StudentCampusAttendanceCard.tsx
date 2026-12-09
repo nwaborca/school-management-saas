@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo } from 'react';
 import { useApp } from '@/context/AppContext';
+import { getArrivalTier } from '@/lib/attendanceTime';
 import { calculateHaversineDistance } from '@/lib/geofence';
 import { getLagosDateTime, isAutoClosedAt4PM } from '@/lib/autoClockout';
 import { MapPin, Clock, CheckCircle2, AlertTriangle, LogOut, QrCode, X } from 'lucide-react';
@@ -81,7 +82,8 @@ export function StudentCampusAttendanceCard({ studentId }: { studentId: string }
           if (!res.success) {
             setErrorMsg(res.message || 'Failed to clock in.');
           } else {
-            setSuccessMsg(`Clocked in successfully (${Math.round(distance)}m from campus).`);
+            const tier = getArrivalTier(new Date());
+            setSuccessMsg(`${tier.arrival_message} Clocked in successfully (${Math.round(distance)}m from campus).`);
           }
         } catch (err: any) {
           setErrorMsg(err?.message || 'Error during clock-in.');

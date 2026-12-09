@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 
+export const maxDuration = 60;
+
 function getAdminSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -16,6 +18,8 @@ export async function POST(req: NextRequest) {
     const topic = body.topic || 'General';
     const count = Math.min(Math.max(Number(body.count) || 5, 1), 100);
     const useVaultFirst = Boolean(body.use_vault_first);
+    const vaultOnly = Boolean(body.vault_only);
+    const excludeTexts: string[] = Array.isArray(body.exclude_texts) ? body.exclude_texts.slice(0, 60) : [];
 
     // 0. Vault-first lookup when requested
     let cached: any[] = [];
@@ -36,12 +40,21 @@ export async function POST(req: NextRequest) {
       } catch {}
     }
 
+    if (vaultOnly) {
+      return NextResponse.json({ questions: cached, source: 'vault' });
+    }
+
     const needed = Math.max(0, count - cached.length);
     if (needed === 0 && cached.length > 0) {
       return NextResponse.json({ questions: cached, source: 'vault' });
     }
 
-    const buildPrompt = (batchSize: number) => `Generate ${batchSize} unique, exam-standard multiple-choice questions for ${examStandard} ${subject} on the topic "${topic}".
+    const excludeNote =
+      excludeTexts.length > 0
+        ? `\nDo NOT repeat or paraphrase any of these already-generated questions:\n- ${excludeTexts.join('\n- ')}`
+        : '';
+
+    const buildPrompt = (batchSize: number) => `Generate ${batchSize} unique, exam-standard multiple-choice questions for ${examStandard} ${subject} on the topic "${topic}".${excludeNote}
 Every question MUST include a clear, step-by-step "explanation" explaining why the correct option is right.
 Return ONLY a valid JSON array of objects, each with keys:
 "question_text", "option_a", "option_b", "option_c", "option_d", "correct_option" ("A"|"B"|"C"|"D"), "explanation".`;

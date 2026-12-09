@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import {
   Plus,
@@ -172,6 +172,8 @@ export function AcademicCbtBuilder() {
   const [comboPerSubject, setComboPerSubject] = useState<number | 'JAMB_OFFICIAL'>(15);
   const [comboPreviewTab, setComboPreviewTab] = useState<string>('ALL');
   const [comboProgress, setComboProgress] = useState<string | null>(null);
+  const stopComboRef = useRef(false);
+  const comboAbortRef = useRef<AbortController | null>(null);
 
   // Manual Single Question State
   const [showManualForm, setShowManualForm] = useState(false);
@@ -484,46 +486,99 @@ export function AcademicCbtBuilder() {
     if (comboSubjects.length === 0) return;
     setGeneratingAi(true);
     setComboPreviewTab('ALL');
-    const collected: any[] = [];
+    stopComboRef.current = false;
+    const allCollected: any[] = [];
     try {
       for (let i = 0; i < comboSubjects.length; i++) {
+        if (stopComboRef.current) break;
         const subj = comboSubjects[i];
-        setComboProgress(`Generating ${subj} (${i + 1}/${comboSubjects.length})... • Completed: ${collected.length} Qs`);
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 35000);
+        const targetCount = getComboSubjectCount(subj);
+        const subjectQuestions: any[] = [];
+        const seenTexts = new Set<string>();
+
+        const addUnique = (items: any[]) => {
+          for (const q of items) {
+            const norm = String(q?.question_text || '').trim().toLowerCase();
+            if (!norm || seenTexts.has(norm)) continue;
+            seenTexts.add(norm);
+            subjectQuestions.push({ ...q, subject: subj });
+            if (subjectQuestions.length >= targetCount) break;
+          }
+        };
+
+        // 1. Fast Vault-only lookup (< 200ms)
+        setComboProgress(`Checking Vault for ${subj} (${i + 1}/${comboSubjects.length})...`);
         try {
-          const res = await fetch('/api/cbt/generate', {
+          const vaultRes = await fetch('/api/cbt/generate', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            signal: controller.signal,
             body: JSON.stringify({
               exam_standard: aiStandard,
               subject: subj,
               topic: `${aiStandard} ${subj} Core Syllabus`,
-              count: getComboSubjectCount(subj),
+              count: targetCount,
               use_vault_first: true,
+              vault_only: true,
             }),
           });
-          if (res.ok) {
-            const data = await res.json();
-            const qs = (data.questions || []).map((q: any) => ({ ...q, subject: subj }));
-            collected.push(...qs);
-            setAiGenerated([...collected]);
+          if (vaultRes.ok) {
+            const vData = await vaultRes.json();
+            addUnique(vData.questions || []);
+            if (subjectQuestions.length > 0) {
+              setAiGenerated([...allCollected, ...subjectQuestions]);
+            }
           }
-        } catch {
-          // Keep partial results from completed subjects
-        } finally {
-          clearTimeout(timeoutId);
+        } catch {}
+
+        // 2. Client-side 15-Q batch loop until targetCount is reached
+        const maxAttempts = Math.ceil(targetCount / 12) + 2;
+        let attempts = 0;
+        while (subjectQuestions.length < targetCount && attempts < maxAttempts && !stopComboRef.current) {
+          attempts += 1;
+          const batchCount = Math.min(15, targetCount - subjectQuestions.length);
+          setComboProgress(
+            `Generating ${subj} (${i + 1}/${comboSubjects.length}): ${subjectQuestions.length}/${targetCount} Qs...`
+          );
+          const controller = new AbortController();
+          comboAbortRef.current = controller;
+          const timeoutId = setTimeout(() => controller.abort(), 35000);
+          try {
+            const res = await fetch('/api/cbt/generate', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              signal: controller.signal,
+              body: JSON.stringify({
+                exam_standard: aiStandard,
+                subject: subj,
+                topic: `${aiStandard} ${subj} Core Syllabus`,
+                count: batchCount,
+                exclude_texts: subjectQuestions.map((q) => String(q.question_text || '').slice(0, 80)),
+              }),
+            });
+            if (res.ok) {
+              const data = await res.json();
+              addUnique(data.questions || []);
+              setAiGenerated([...allCollected, ...subjectQuestions]);
+            }
+          } catch {
+            // Keep partial results and continue
+          } finally {
+            clearTimeout(timeoutId);
+            comboAbortRef.current = null;
+          }
         }
+
+        allCollected.push(...subjectQuestions);
+        setAiGenerated([...allCollected]);
       }
-      if (collected.length === 0) {
+
+      if (allCollected.length === 0) {
         showToast('Failed to generate combo suite. Verify GEMINI_API_KEY is configured.');
-      } else {
-        setAiGenerated(collected);
       }
     } finally {
       setGeneratingAi(false);
       setComboProgress(null);
+      comboAbortRef.current = null;
     }
   };
 
@@ -1205,6 +1260,18 @@ export function AcademicCbtBuilder() {
                         ? `Generate UTME Suite (${getComboTotalCount()} Qs • 400-Mark)`
                         : `Generate Combo Suite (${comboSubjects.length} × ${comboPerSubject} = ${getComboTotalCount()} Qs)`}
                     </button>
+                    {generatingAi && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          stopComboRef.current = true;
+                          comboAbortRef.current?.abort();
+                        }}
+                        className="px-3 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"
+                      >
+                        Stop &amp; Keep Generated
+                      </button>
+                    )}
                   </div>
                   {comboProgress && (
                     <p className="text-xs font-bold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2 animate-pulse">

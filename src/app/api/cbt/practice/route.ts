@@ -41,20 +41,34 @@ export async function POST(req: NextRequest) {
     const topicFilter = typeof rawTopic === 'string' && rawTopic.trim() ? rawTopic.trim() : '';
     const isWeaknessDrill = Array.isArray(weakTopics) && weakTopics.length > 0;
 
-    // 1. Query platform_question_bank first (skip cache if targeted AI Weakness Drill)
+    // 1. Query platform_question_bank first with subject alias normalization (skip cache if targeted AI Weakness Drill)
+    const getSubjectAliases = (raw: string): string[] => {
+      const s = raw.trim().toLowerCase();
+      if (s.includes('english') && !s.includes('literature')) return ['Use of English', 'English', 'English Language'];
+      if (s.includes('literature')) return ['Literature in English', 'Literature'];
+      if (s === 'maths' || s.includes('mathematics')) return ['Mathematics', 'Maths'];
+      if (s === 'crk' || s === 'crs' || s.includes('christian')) return ['CRS', 'CRK', 'Christian Religious Studies'];
+      if (s === 'irk' || s === 'irs' || s.includes('islamic')) return ['IRS', 'IRK', 'Islamic Religious Studies'];
+      if (s.includes('agric')) return ['Agricultural Science', 'Agric', 'Agriculture'];
+      if (s.includes('accounting')) return ['Financial Accounting', 'Accounting'];
+      return [raw.trim()];
+    };
+
     let pool: any[] = [];
     if (!isWeaknessDrill) {
+      const aliases = getSubjectAliases(subject);
+      const orFilter = aliases.map((a) => `subject.ilike.%${a}%`).join(',');
       let bankQuery = supabase
         .from('platform_question_bank')
         .select('*')
-        .eq('exam_standard', examStandard)
-        .ilike('subject', `%${subject}%`);
+        .ilike('exam_standard', examStandard)
+        .or(orFilter);
 
       if (topicFilter) {
         bankQuery = bankQuery.ilike('topic', `%${topicFilter}%`);
       }
 
-      const { data: bankRows } = await bankQuery.limit(Math.max(questionCount, 60));
+      const { data: bankRows } = await bankQuery.limit(Math.max(questionCount * 2, 120));
       pool = bankRows || [];
     }
 

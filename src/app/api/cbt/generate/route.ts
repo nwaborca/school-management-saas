@@ -17,9 +17,22 @@ export async function POST(req: NextRequest) {
     const subject = body.subject || 'General';
     const topic = body.topic || 'General';
     const count = Math.min(Math.max(Number(body.count) || 5, 1), 100);
-    const useVaultFirst = Boolean(body.use_vault_first);
+    const useVaultFirst = body.use_vault_first !== false;
+    const allowAiFallback = body.allow_ai_fallback !== false;
     const vaultOnly = Boolean(body.vault_only);
     const excludeTexts: string[] = Array.isArray(body.exclude_texts) ? body.exclude_texts.slice(0, 60) : [];
+
+    const getSubjectAliases = (raw: string): string[] => {
+      const s = raw.trim().toLowerCase();
+      if (s.includes('english') && !s.includes('literature')) return ['Use of English', 'English', 'English Language'];
+      if (s.includes('literature')) return ['Literature in English', 'Literature'];
+      if (s === 'maths' || s.includes('mathematics')) return ['Mathematics', 'Maths'];
+      if (s === 'crk' || s === 'crs' || s.includes('christian')) return ['CRS', 'CRK', 'Christian Religious Studies'];
+      if (s === 'irk' || s === 'irs' || s.includes('islamic')) return ['IRS', 'IRK', 'Islamic Religious Studies'];
+      if (s.includes('agric')) return ['Agricultural Science', 'Agric', 'Agriculture'];
+      if (s.includes('accounting')) return ['Financial Accounting', 'Accounting'];
+      return [raw.trim()];
+    };
 
     // 0. Vault-first lookup when requested
     let cached: any[] = [];
@@ -27,20 +40,26 @@ export async function POST(req: NextRequest) {
       try {
         const supabase = getAdminSupabase();
         if (supabase) {
+          const aliases = getSubjectAliases(subject);
+          const orFilter = aliases.map((a) => `subject.ilike.%${a}%`).join(',');
           const { data: bankRows } = await supabase
             .from('platform_question_bank')
             .select('question_text, option_a, option_b, option_c, option_d, correct_option, explanation')
-            .eq('exam_standard', examStandard)
-            .ilike('subject', `%${subject.trim()}%`)
-            .limit(Math.max(count * 2, 80));
+            .ilike('exam_standard', examStandard)
+            .or(orFilter)
+            .limit(Math.max(count * 3, 120));
           if (bankRows && bankRows.length > 0) {
-            cached = [...bankRows].sort(() => Math.random() - 0.5).slice(0, count);
+            const excludeSet = new Set(excludeTexts.map((t) => t.trim().toLowerCase()));
+            const filtered = excludeSet.size > 0
+              ? bankRows.filter((r: any) => !excludeSet.has(String(r.question_text || '').slice(0, 80).trim().toLowerCase()))
+              : bankRows;
+            cached = [...filtered].sort(() => Math.random() - 0.5).slice(0, count);
           }
         }
       } catch {}
     }
 
-    if (vaultOnly) {
+    if (vaultOnly || !allowAiFallback) {
       return NextResponse.json({ questions: cached, source: 'vault' });
     }
 

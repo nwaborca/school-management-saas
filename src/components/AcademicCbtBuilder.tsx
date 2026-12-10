@@ -155,6 +155,11 @@ export function AcademicCbtBuilder() {
   const [selectedVaultIds, setSelectedVaultIds] = useState<Record<string, boolean>>({});
   const [loadingVault, setLoadingVault] = useState(false);
   const [vaultStatus, setVaultStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [vaultInventory, setVaultInventory] = useState<{ total: number; by_subject: Record<string, number> }>({
+    total: 0,
+    by_subject: {},
+  });
+  const [uploadingVault, setUploadingVault] = useState(false);
 
   // AI Generator State
   const [aiMode, setAiMode] = useState<'single' | 'combo'>('single');
@@ -354,9 +359,20 @@ export function AcademicCbtBuilder() {
     await loadExams();
   };
 
+  const loadVaultInventory = useCallback(async () => {
+    try {
+      const res = await fetch('/api/cbt/vault-seed');
+      if (res.ok) {
+        const data = await res.json();
+        setVaultInventory({ total: data.total || 0, by_subject: data.by_subject || {} });
+      }
+    } catch {}
+  }, []);
+
   const loadVault = useCallback(async (forceLive = false) => {
     setLoadingVault(true);
     if (forceLive) setVaultStatus(null);
+    loadVaultInventory();
     try {
       const params = new URLSearchParams({
         exam_standard: vaultStandard,
@@ -388,6 +404,62 @@ export function AcademicCbtBuilder() {
       loadVault();
     }
   }, [subView, questionSourceTab, loadVault]);
+
+  const handleVaultFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingVault(true);
+    setVaultStatus(null);
+    try {
+      const text = await file.text();
+      let parsed: any[] = [];
+      if (file.name.toLowerCase().endsWith('.json')) {
+        const json = JSON.parse(text);
+        parsed = Array.isArray(json) ? json : Array.isArray(json?.data) ? json.data : Array.isArray(json?.questions) ? json.questions : [];
+      } else {
+        const lines = text.split(/\r?\n/).filter((l) => l.trim());
+        if (lines.length > 1) {
+          const headers = lines[0].split(',').map((h) => h.trim().replace(/^"|"$/g, '').toLowerCase());
+          for (let i = 1; i < lines.length; i++) {
+            const cols = lines[i].split(',').map((c) => c.trim().replace(/^"|"$/g, ''));
+            const row: Record<string, string> = {};
+            headers.forEach((h, idx) => {
+              row[h] = cols[idx] || '';
+            });
+            parsed.push(row);
+          }
+        }
+      }
+      if (parsed.length === 0) {
+        setVaultStatus({ type: 'error', message: 'No valid questions found in uploaded file.' });
+        return;
+      }
+      const res = await fetch('/api/cbt/vault-seed', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          questions: parsed,
+          default_exam_standard: vaultStandard,
+          default_subject: vaultSubject !== 'ALL' ? vaultSubject : 'General',
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setVaultStatus({
+          type: 'success',
+          message: `Uploaded ${data.inserted} new questions (${data.valid} valid) to Past Question Vault!`,
+        });
+        await loadVault(false);
+      } else {
+        setVaultStatus({ type: 'error', message: data.error || 'Upload failed.' });
+      }
+    } catch (err: any) {
+      setVaultStatus({ type: 'error', message: err?.message || 'Invalid JSON/CSV file.' });
+    } finally {
+      setUploadingVault(false);
+      e.target.value = '';
+    }
+  };
 
   const handleImportVault = async () => {
     if (!schoolId || !selectedExam) return;
@@ -1012,6 +1084,40 @@ export function AcademicCbtBuilder() {
                     Import Selected ({Object.values(selectedVaultIds).filter(Boolean).length})
                   </button>
                 </div>
+              </div>
+
+              {/* Live Vault Inventory & Bulk JSON/CSV Uploader */}
+              <div className="p-3 rounded-lg bg-white border border-slate-200 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-slate-800">
+                    Vault Inventory: {vaultInventory.total.toLocaleString()} Questions
+                  </span>
+                  <label className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer">
+                    {uploadingVault ? 'Uploading...' : 'Upload .JSON / .CSV'}
+                    <input
+                      type="file"
+                      accept=".json,.csv"
+                      disabled={uploadingVault}
+                      onChange={handleVaultFileUpload}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+                {Object.keys(vaultInventory.by_subject).length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {Object.entries(vaultInventory.by_subject)
+                      .sort((a, b) => b[1] - a[1])
+                      .slice(0, 12)
+                      .map(([subj, cnt]) => (
+                        <span
+                          key={subj}
+                          className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-semibold"
+                        >
+                          {subj}: {cnt}
+                        </span>
+                      ))}
+                  </div>
+                )}
               </div>
 
               {vaultStatus && (

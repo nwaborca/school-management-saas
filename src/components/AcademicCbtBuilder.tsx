@@ -983,6 +983,45 @@ export function AcademicCbtBuilder() {
           {/* TAB 1: Past Question Vault */}
           {questionSourceTab === 'vault' && (
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+              {/* Vault Inventory Summary Bar */}
+              <div className="p-3 rounded-lg bg-white border border-slate-200 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-slate-900">
+                    Total Vault Questions: {vaultInventory.total.toLocaleString()}
+                  </span>
+                  <label className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer">
+                    {uploadingVault ? 'Uploading...' : 'Upload .JSON / .CSV'}
+                    <input
+                      type="file"
+                      accept=".json,.csv"
+                      disabled={uploadingVault}
+                      onChange={handleVaultFileUpload}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+                {Object.keys(vaultInventory.by_subject).length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {Object.entries(vaultInventory.by_subject)
+                      .sort((a, b) => b[1] - a[1])
+                      .map(([subj, cnt]) => (
+                        <button
+                          key={subj}
+                          type="button"
+                          onClick={() => setVaultSubject(subj)}
+                          className={`px-2.5 py-0.5 rounded-full border text-[10px] font-semibold cursor-pointer transition ${
+                            vaultSubject === subj
+                              ? 'bg-blue-600 text-white border-blue-600'
+                              : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-blue-50 hover:border-blue-300'
+                          }`}
+                        >
+                          {subj} ({cnt})
+                        </button>
+                      ))}
+                  </div>
+                )}
+              </div>
+
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <select
@@ -1084,40 +1123,6 @@ export function AcademicCbtBuilder() {
                     Import Selected ({Object.values(selectedVaultIds).filter(Boolean).length})
                   </button>
                 </div>
-              </div>
-
-              {/* Live Vault Inventory & Bulk JSON/CSV Uploader */}
-              <div className="p-3 rounded-lg bg-white border border-slate-200 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-slate-800">
-                    Vault Inventory: {vaultInventory.total.toLocaleString()} Questions
-                  </span>
-                  <label className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer">
-                    {uploadingVault ? 'Uploading...' : 'Upload .JSON / .CSV'}
-                    <input
-                      type="file"
-                      accept=".json,.csv"
-                      disabled={uploadingVault}
-                      onChange={handleVaultFileUpload}
-                      className="hidden"
-                    />
-                  </label>
-                </div>
-                {Object.keys(vaultInventory.by_subject).length > 0 && (
-                  <div className="flex flex-wrap gap-1.5">
-                    {Object.entries(vaultInventory.by_subject)
-                      .sort((a, b) => b[1] - a[1])
-                      .slice(0, 12)
-                      .map(([subj, cnt]) => (
-                        <span
-                          key={subj}
-                          className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-semibold"
-                        >
-                          {subj}: {cnt}
-                        </span>
-                      ))}
-                  </div>
-                )}
               </div>
 
               {vaultStatus && (

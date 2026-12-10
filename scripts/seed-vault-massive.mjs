@@ -21,10 +21,15 @@ loadEnvLocal();
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
 
-if (!SUPABASE_URL || !SUPABASE_KEY || !GEMINI_API_KEY) {
-  console.error('Missing NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, or GEMINI_API_KEY in .env.local');
+const missing = [];
+if (!SUPABASE_URL) missing.push('NEXT_PUBLIC_SUPABASE_URL');
+if (!SUPABASE_KEY) missing.push('SUPABASE_SERVICE_ROLE_KEY (or NEXT_PUBLIC_SUPABASE_ANON_KEY)');
+if (!GEMINI_API_KEY) missing.push('GEMINI_API_KEY (or GOOGLE_API_KEY)');
+
+if (missing.length > 0) {
+  console.error(`Missing required environment variable(s) in .env.local: ${missing.join(', ')}`);
   process.exit(1);
 }
 

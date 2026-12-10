@@ -182,46 +182,74 @@ function extractJsonArray(raw) {
   return Array.isArray(parsed) ? parsed : [];
 }
 
+let loggedFirstFailure = false;
+
 async function generateTopicBatch(subject, topic, examStandard, attempt = 0) {
   const prompt = `Generate 25 unique, exam-standard multiple-choice questions for ${examStandard} ${subject} on the topic "${topic}".
 Every question MUST include a clear, step-by-step "explanation".
 Return ONLY a valid JSON array of objects, each with keys:
 "question_text", "option_a", "option_b", "option_c", "option_d", "correct_option" ("A"|"B"|"C"|"D"), "explanation".`;
 
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 30000);
-  try {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: {
-            responseMimeType: 'application/json',
-            maxOutputTokens: 8192,
-            temperature: 0.75,
-          },
-        }),
-      }
-    );
-    if ((res.status === 429 || res.status === 503) && attempt < 3) {
-      clearTimeout(timeoutId);
-      await new Promise((r) => setTimeout(r, 2500 * (attempt + 1)));
-      return generateTopicBatch(subject, topic, examStandard, attempt + 1);
+  const models = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
+  for (const model of models) {
+    const endpoints = [
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`,
+    ];
+    if (GEMINI_API_KEY.startsWith('AQ.')) {
+      endpoints.push(
+        `https://aiplatform.googleapis.com/v1/publishers/google/models/${model}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`
+      );
     }
-    if (!res.ok) return [];
-    const json = await res.json();
-    const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!text) return [];
-    return extractJsonArray(text);
-  } catch {
-    return [];
-  } finally {
-    clearTimeout(timeoutId);
+
+    for (const url of endpoints) {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 30000);
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': GEMINI_API_KEY,
+          },
+          signal: controller.signal,
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: {
+              responseMimeType: 'application/json',
+              maxOutputTokens: 8192,
+              temperature: 0.75,
+            },
+          }),
+        });
+        if ((res.status === 429 || res.status === 503) && attempt < 2) {
+          clearTimeout(timeoutId);
+          await new Promise((r) => setTimeout(r, 2500 * (attempt + 1)));
+          return generateTopicBatch(subject, topic, examStandard, attempt + 1);
+        }
+        if (!res.ok) {
+          const errBody = await res.text().catch(() => '');
+          if (!loggedFirstFailure) {
+            loggedFirstFailure = true;
+            console.error(`[First Failure] ${model} (${url.split('/models/')[0]}) HTTP ${res.status}: ${errBody.slice(0, 300)}`);
+          }
+          continue;
+        }
+        const json = await res.json();
+        const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!text) continue;
+        const parsed = extractJsonArray(text);
+        if (parsed.length > 0) return parsed;
+      } catch (err) {
+        if (!loggedFirstFailure) {
+          loggedFirstFailure = true;
+          console.error(`[First Failure] ${model} error:`, err?.message || err);
+        }
+      } finally {
+        clearTimeout(timeoutId);
+      }
+    }
   }
+  return [];
 }
 
 async function main() {

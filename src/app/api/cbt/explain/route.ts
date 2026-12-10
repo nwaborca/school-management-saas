@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { callGemini } from '@/lib/geminiClient';
 
 export async function POST(req: NextRequest) {
   try {
@@ -41,28 +42,18 @@ Explain in simple, encouraging language:
 3. One short, concrete worked example so the student remembers it forever.
 Keep it concise (under 180 words).`;
 
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${process.env.GEMINI_API_KEY}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-        }),
-      }
-    );
-
-    if (!res.ok) {
-      return NextResponse.json({ error: 'Failed to generate tutor explanation.' }, { status: 502 });
-    }
-
-    const json = await res.json();
-    const explanation = json?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+    const { text: explanation, error } = await callGemini({
+      apiKey: process.env.GEMINI_API_KEY,
+      prompt,
+      jsonMode: false,
+      maxOutputTokens: 1024,
+      temperature: 0.6,
+    });
     if (!explanation) {
-      return NextResponse.json({ error: 'Empty explanation from AI.' }, { status: 502 });
+      return NextResponse.json({ error: error || 'Failed to generate tutor explanation.' }, { status: 502 });
     }
 
-    return NextResponse.json({ explanation });
+    return NextResponse.json({ explanation: explanation.trim() });
   } catch (err: any) {
     return NextResponse.json({ error: err?.message || 'Internal server error' }, { status: 500 });
   }

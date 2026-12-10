@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { callGemini } from '@/lib/geminiClient';
 
 function getAdminSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -97,22 +98,17 @@ Every question MUST include a clear, step-by-step "explanation" explaining why t
 Return ONLY a valid JSON array of objects, each with keys:
 "question_text", "option_a", "option_b", "option_c", "option_d", "correct_option" ("A"|"B"|"C"|"D"), "explanation".`;
 
-            const res = await fetch(
-              `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${process.env.GEMINI_API_KEY}`,
-              {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  contents: [{ parts: [{ text: prompt }] }],
-                  generationConfig: { responseMimeType: 'application/json' },
-                }),
-              }
-            );
-            if (!res.ok) return [];
-            const json = await res.json().catch(() => null);
-            const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+            const { text } = await callGemini({
+              apiKey: process.env.GEMINI_API_KEY!,
+              prompt,
+              jsonMode: true,
+              maxOutputTokens: 8192,
+              temperature: 0.7,
+            });
             if (!text) return [];
-            const parsed = JSON.parse(text);
+            const start = text.indexOf('[');
+            const end = text.lastIndexOf(']');
+            const parsed = JSON.parse(start !== -1 && end > start ? text.slice(start, end + 1) : text);
             return Array.isArray(parsed) ? parsed : [];
           })
         );

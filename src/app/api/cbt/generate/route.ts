@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { callGemini } from '@/lib/geminiClient';
 
 export const maxDuration = 60;
 
@@ -96,7 +97,6 @@ Return ONLY a valid JSON array of objects, each with keys:
       remaining -= next;
     }
 
-    const GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
     let lastGeminiError = '';
 
     const extractJsonArray = (raw: string): any[] => {
@@ -108,47 +108,26 @@ Return ONLY a valid JSON array of objects, each with keys:
     };
 
     const fetchGeminiChunk = async (batchSize: number): Promise<any[]> => {
-      for (const model of GEMINI_MODELS) {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 20000);
-        try {
-          const res = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${process.env.GEMINI_API_KEY}`,
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              signal: controller.signal,
-              body: JSON.stringify({
-                contents: [{ parts: [{ text: buildPrompt(batchSize) }] }],
-                generationConfig: {
-                  responseMimeType: 'application/json',
-                  maxOutputTokens: 8192,
-                  temperature: 0.7,
-                },
-              }),
-            }
-          );
-          if (!res.ok) {
-            const errText = await res.text().catch(() => '');
-            lastGeminiError = `Gemini (${model}) HTTP ${res.status}: ${errText.slice(0, 160)}`;
-            continue;
-          }
-          const json = await res.json();
-          const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
-          if (!text) {
-            lastGeminiError = `Gemini (${model}) returned empty content`;
-            continue;
-          }
-          const parsed = extractJsonArray(text);
-          if (parsed.length > 0) return parsed;
-          lastGeminiError = `Gemini (${model}) returned 0 parsed items`;
-        } catch (err: any) {
-          lastGeminiError = `Gemini (${model}) error: ${err?.message || 'timeout/network'}`;
-        } finally {
-          clearTimeout(timeoutId);
-        }
+      const { text, error } = await callGemini({
+        apiKey: process.env.GEMINI_API_KEY!,
+        prompt: buildPrompt(batchSize),
+        jsonMode: true,
+        maxOutputTokens: 8192,
+        temperature: 0.7,
+        timeoutMs: 20000,
+      });
+      if (!text) {
+        lastGeminiError = error;
+        return [];
       }
-      return [];
+      try {
+        const parsed = extractJsonArray(text);
+        if (parsed.length === 0) lastGeminiError = 'Gemini returned 0 parsed items';
+        return parsed;
+      } catch {
+        lastGeminiError = 'Gemini returned invalid JSON';
+        return [];
+      }
     };
 
     // 1. Try Gemini API if configured
